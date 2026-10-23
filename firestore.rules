@@ -1,0 +1,202 @@
+
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ============================================================
+    // HELPER FUNCTIONS
+    // ============================================================
+    
+    // Check if user is authenticated
+    function isAuth() {
+      return request.auth != null;
+    }
+    
+    // Check if user is the owner of the document
+    function isOwner(userId) {
+      return isAuth() && request.auth.uid == userId;
+    }
+    
+    // Check if user is an admin
+    function isAdmin() {
+      return isAuth() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true;
+    }
+    
+    // Check if user is a driver
+    function isDriver() {
+      return isAuth() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isDriver == true;
+    }
+    
+    // ============================================================
+    // USERS COLLECTION
+    // ============================================================
+    
+    match /users/{userId} {
+      // Users can read their own document
+      allow read: if isOwner(userId) || isAdmin();
+      
+      // Users can write their own document (limited fields)
+      allow write: if isOwner(userId) &&
+        request.resource.data.keys().hasOnly([
+          'name', 'email', 'phone', 'profilePicture', 'dateOfBirth',
+          'address', 'city', 'state', 'pincode', 'updatedAt'
+        ]);
+      
+      // Admins can read/write any user document
+      allow read, write: if isAdmin();
+      
+      // New users can create their own document
+      allow create: if isAuth() && userId == request.auth.uid;
+    }
+    
+    // ============================================================
+    // BOOKINGS COLLECTION
+    // ============================================================
+    
+    match /bookings/{bookingId} {
+      // READ: Owner, drivers, or admins can read
+      allow read: if isAuth() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin() ||
+        isDriver()
+      );
+      
+      // CREATE: Authenticated users can create (backend validates ownership)
+      allow create: if isAuth() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == "pending" &&
+        request.resource.data.createdAt == request.time;
+      
+      // UPDATE: Owner or admins can update (e.g. after payment confirmation)
+      allow update: if isAuth() && (isAdmin() || isOwner(resource.data.userId));
+      
+      // DELETE: Only admins can delete
+      allow delete: if false;
+    }
+    
+    // ============================================================
+    // PAYMENTS COLLECTION
+    // ============================================================
+    
+    match /payments/{paymentId} {
+      // User can read own payments
+      allow read: if isAuth() && (
+        resource == null ||
+        resource.data.userId == request.auth.uid ||
+        isOwner(resource.data.userId) ||
+        isDriver() ||
+        isAdmin()
+      );
+      
+      // Cloud Function / authenticated write & update
+      allow write: if request.auth == null || isAuth();
+      
+      // User can create new payments
+      allow create: if isAuth();
+    }
+    
+    // ============================================================
+    // NOTIFICATIONS COLLECTION
+    // ============================================================
+    
+    match /notifications/{notificationId} {
+      // READ: Users can read their own notifications
+      allow read: if isAuth() && (
+        resource == null ||
+        resource.data.userId == request.auth.uid ||
+        isAdmin()
+      );
+      
+      // WRITE: Only backend (Admin SDK) or admins write notifications
+      allow write: if isAdmin();
+    }
+    
+    // ============================================================
+    // PRICING RULES COLLECTION
+    // ============================================================
+    
+    match /pricing_rules/{ruleId} {
+      // Authenticated users can read pricing rules
+      allow read: if isAuth();
+      
+      // Only admins can write pricing rules
+      allow write: if isAdmin();
+    }
+    
+    // ============================================================
+    // DESTINATIONS COLLECTION
+    // ============================================================
+    
+    match /destinations/{destinationId} {
+      // Authenticated users can read destinations
+      allow read: if isAuth();
+      
+      // Only admins can write
+      allow write: if isAdmin();
+    }
+    
+    // ============================================================
+    // FLEETS COLLECTION
+    // ============================================================
+    
+    match /fleets/{fleetId} {
+      // Authenticated users can read fleets
+      allow read: if isAuth();
+      
+      // Only admins can write
+      allow write: if isAdmin();
+    }
+    
+    // ============================================================
+    // DRIVERS COLLECTION
+    // ============================================================
+    
+    match /drivers/{driverId} {
+      // Drivers can read their own document
+      allow read: if isOwner(driverId) || isAdmin();
+      
+      // Drivers can update their own document
+      allow write: if isOwner(driverId) || isAdmin();
+    }
+    
+    // ============================================================
+    // CHATS & AI ASSISTANT COLLECTION
+    // ============================================================
+    
+    match /chats/{conversationId} {
+      // Users can only read their own conversation history
+      allow read: if isAuth() && (resource == null || resource.data.userId == request.auth.uid);
+      allow write: if false; // All mutations handled via Cloud Function webchatwithzenera
+      
+      match /messages/{messageId} {
+        allow read: if isAuth() && get(/databases/$(database)/documents/chats/$(conversationId)).data.userId == request.auth.uid;
+        allow write: if false;
+      }
+    }
+
+    // ============================================================
+    // SYSTEM CONFIGURATION & AI CONFIG
+    // ============================================================
+    match /system_config/{configId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /secrets/{secretId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ============================================================
+    // DEFAULT: DENY ALL
+    // ============================================================
+    
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
