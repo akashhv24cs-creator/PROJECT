@@ -9,6 +9,7 @@ import {
   createRazorpayOrder,
   verifyRazorpayPayment,
   getPaymentStatus,
+  createBooking,
 } from "../services/booking.service";
 import { loadRazorpaySDK } from "../services/payment.service";
 import { calculateFareWithGST, validateFareDetails } from "../utils/fareCalculation";
@@ -165,23 +166,92 @@ export default function CheckoutPage() {
       return;
     }
 
-    // 3. Check if active booking ID is missing
+    // 3. Check if active booking ID is missing — attempt to restore guest booking draft
     if (!activeBookingId) {
+      let draft = null;
+      try {
+        const stored = sessionStorage.getItem("zenera_guest_booking_draft") || localStorage.getItem("zenera_guest_booking_draft");
+        if (stored) draft = JSON.parse(stored);
+      } catch (_) {}
+      if (!draft && location.state?.guestBooking) {
+        draft = location.state.guestBooking;
+      }
+
+      if (draft && (draft.vehicleId || draft.vehicleType) && (draft.pickupLocation || draft.startLocation)) {
+        setLoading(true);
+        setFetchError(null);
+
+        (async () => {
+          try {
+            const bookingResult = await createBooking({
+              ...draft,
+              userId: currentUser.uid,
+            });
+
+            if (bookingResult?.bookingId) {
+              const bId = bookingResult.bookingId;
+              const canonicalCheckoutData = {
+                ...draft,
+                id: bId,
+                bookingId: bId,
+                userId: currentUser.uid,
+                status: bookingResult.status || "pending",
+                customerPhone:
+                  currentUser.phoneNumber?.replace(/\D/g, "").slice(-10) ||
+                  userProfile?.phone ||
+                  draft.customerPhone ||
+                  "",
+              };
+
+              // Clear temporary guest booking data upon transition to confirmed reservation draft
+              try {
+                sessionStorage.removeItem("zenera_guest_booking_draft");
+                localStorage.removeItem("zenera_guest_booking_draft");
+                sessionStorage.setItem(`zenera_checkout_${bId}`, JSON.stringify(canonicalCheckoutData));
+              } catch (_) {}
+
+              navigate(`/checkout/${bId}`, {
+                replace: true,
+                state: {
+                  bookingId: bId,
+                  checkoutData: canonicalCheckoutData,
+                  booking: canonicalCheckoutData,
+                },
+              });
+            } else {
+              setFetchError("missing");
+              setPaymentError(bookingResult?.error || "Failed to create booking reservation.");
+              setLoading(false);
+            }
+          } catch (err) {
+            console.error("SAFE DIAGNOSTIC LOG — Error finalizing guest booking at checkout:", err);
+            setFetchError("missing");
+            setPaymentError(err?.message || "Failed to finalize booking.");
+            setLoading(false);
+          }
+        })();
+        return;
+      }
+
       setLoading(false);
       setFetchError("missing");
       return;
     }
 
-    console.log("SAFE DIAGNOSTIC LOG — Payment page loaded", {
-      hasBookingId: Boolean(activeBookingId),
-      hasUser: Boolean(currentUser?.uid),
-      hasLiveRouterData: isMatchingRoute,
-    });
+    if (import.meta.env.DEV) {
+      console.log("SAFE DIAGNOSTIC LOG — Payment page loaded", {
+        hasBookingId: Boolean(activeBookingId),
+        hasUser: Boolean(currentUser?.uid),
+        hasLiveRouterData: isMatchingRoute,
+      });
+    }
 
     // 4. Check if returning from payment redirect checkout
     const returnOrderId = searchParams.get("order_id") || searchParams.get("orderId");
     if (returnOrderId) {
-      console.log("SAFE DIAGNOSTIC LOG — Payment return detected with orderId:", returnOrderId);
+      if (import.meta.env.DEV) {
+        console.log("SAFE DIAGNOSTIC LOG — Payment return detected with orderId:", returnOrderId);
+      }
       setStatusModalState("processing");
       (async () => {
         let isConfirmed = false;
@@ -201,6 +271,10 @@ export default function CheckoutPage() {
         }
 
         if (isConfirmed) {
+          try {
+            sessionStorage.removeItem("zenera_guest_booking_draft");
+            localStorage.removeItem("zenera_guest_booking_draft");
+          } catch (_) {}
           setStatusModalState(null);
           navigate(`/booking/confirmation/${activeBookingId}`, {
             replace: true,
@@ -318,8 +392,6 @@ export default function CheckoutPage() {
     };
   }, [authLoading, currentUser?.uid, activeBookingId]);
 
-  // Central Fare & GST Calculation (Single Source of Truth)
-  // Central Fare & GST Calculation (Single Source of Truth)
   const fareDetails = useMemo(() => {
     if (!booking) return null;
 
@@ -344,6 +416,16 @@ export default function CheckoutPage() {
     const rawAdvance = typeof booking.advanceAmount === "number" && booking.advanceAmount > 0 ? booking.advanceAmount : (rawTotal > 0 ? Math.round(rawTotal * (advPct / 100)) : 0);
     const rawBalance = typeof booking.balanceDue === "number" && booking.balanceDue > 0 ? booking.balanceDue : typeof booking.remainingBalance === "number" && booking.remainingBalance > 0 ? booking.remainingBalance : (rawTotal > 0 ? Math.max(0, rawTotal - rawAdvance) : 0);
 
+    // Validate all fields are finite numbers before returning
+    const allValid = [rawTotal, rawBase, rawDriver, rawPlatform, rawGst, rawAdvance].every(
+      (v) => typeof v === "number" && Number.isFinite(v) && !Number.isNaN(v)
+    );
+
+    if (!allValid || rawTotal <= 0) {
+      // Return null to indicate fare is unavailable — prevents NaN display
+      return null;
+    }
+
     // If booking already has stored total and base fare from the Fleets page, return exact stored structure
     if (rawTotal > 0 && rawBase > 0) {
       return {
@@ -363,7 +445,7 @@ export default function CheckoutPage() {
     // 1. If base fare and driver allowance are directly available from fleets calculation, compute exact breakdown
     if (rawBase > 0) {
       try {
-        const details = calculateFareWithGST(rawBase, rawDriver);
+        const details = calculateFareWithGST(rawBase, rawDriver, advPct);
         if (validateFareDetails(details)) {
           const advAmt = rawAdvance || Math.round(details.totalFare * (advPct / 100));
           const balAmt = rawBalance || Math.max(0, details.totalFare - advAmt);
@@ -376,7 +458,9 @@ export default function CheckoutPage() {
           };
         }
       } catch (err) {
-        console.error("SAFE DIAGNOSTIC LOG — Booking Load Error:", err);
+        if (import.meta.env.DEV) {
+          console.error("SAFE DIAGNOSTIC LOG — Booking Load Error:", err);
+        }
       }
     }
 
@@ -400,7 +484,7 @@ export default function CheckoutPage() {
         advancePercent: advPct,
       });
 
-      if (authFare) {
+      if (authFare && authFare.totalEstimate > 0) {
         return {
           baseCharges: authFare.baseVehicleFare || authFare.baseFare,
           driverAllowance: authFare.driverAllowance,
@@ -509,7 +593,9 @@ export default function CheckoutPage() {
     });
 
     try {
-      console.log("SAFE DIAGNOSTIC LOG — Initiating Razorpay checkout for booking:", activeBookingId);
+      if (import.meta.env.DEV) {
+        console.log("SAFE DIAGNOSTIC LOG — Initiating Razorpay checkout for booking:", activeBookingId);
+      }
 
       // 1. Call authoritative backend Cloud Function to create Razorpay order
       const orderResult = await createRazorpayOrder({
@@ -524,11 +610,13 @@ export default function CheckoutPage() {
         customerEmail: currentUser?.email || booking?.customerEmail || "customer@zeneratrips.com",
       });
 
-      console.log("SAFE DIAGNOSTIC LOG — createRazorpayOrder response:", {
-        orderId: orderResult?.orderId || "unknown",
-        amount: orderResult?.amount,
-        hasError: Boolean(orderResult?.error),
-      });
+      if (import.meta.env.DEV) {
+        console.log("SAFE DIAGNOSTIC LOG — createRazorpayOrder response:", {
+          orderId: orderResult?.orderId || "unknown",
+          amount: orderResult?.amount,
+          hasError: Boolean(orderResult?.error),
+        });
+      }
 
       if (orderResult.error) {
         throw new Error(orderResult.error || "Unable to create the payment order. Please try again.");
@@ -553,15 +641,17 @@ export default function CheckoutPage() {
         key: rzpKey,
         amount: orderResult.amountInPaise || Math.round(payableNow * 100),
         currency: orderResult.currency || "INR",
-        ...(orderResult.orderId && !orderResult.orderId.startsWith("order_test_") ? { order_id: orderResult.orderId } : {}),
+        order_id: orderResult.orderId,
         name: "Zenera Trips",
         description: `Booking #${activeBookingId.slice(-6).toUpperCase()}`,
         customer_notification: 1,
         handler: async (response) => {
-          console.log("SAFE DIAGNOSTIC LOG — Payment Success Response:", {
-            paymentId: response.razorpay_payment_id,
-            orderId: response.razorpay_order_id,
-          });
+          if (import.meta.env.DEV) {
+            console.log("SAFE DIAGNOSTIC LOG — Payment Success Response:", {
+              paymentId: response.razorpay_payment_id,
+              orderId: response.razorpay_order_id,
+            });
+          }
 
           setStatusModalState("processing");
 
@@ -578,10 +668,12 @@ export default function CheckoutPage() {
             });
 
             if (verifyResult.status === "success" && !verifyResult.error) {
-              console.log("SAFE DIAGNOSTIC LOG — Payment Verified:", {
-                bookingId: activeBookingId,
-                status: "completed",
-              });
+              if (import.meta.env.DEV) {
+                console.log("SAFE DIAGNOSTIC LOG — Payment Verified:", {
+                  bookingId: activeBookingId,
+                  status: "completed",
+                });
+              }
 
               const confirmedBooking = {
                 ...booking,
@@ -599,6 +691,10 @@ export default function CheckoutPage() {
                 remainingBalance: Math.max(0, totalAmount - payableNow),
               };
 
+              try {
+                sessionStorage.removeItem("zenera_guest_booking_draft");
+                localStorage.removeItem("zenera_guest_booking_draft");
+              } catch (_) {}
               setStatusModalState(null);
               navigate(`/booking/confirmation/${activeBookingId}`, {
                 replace: true,
@@ -610,7 +706,12 @@ export default function CheckoutPage() {
           } catch (verifyErr) {
             console.error("SAFE DIAGNOSTIC LOG — Verification Error:", verifyErr);
             setStatusModalState("failed");
-            setPaymentError(verifyErr.message || "Payment verification failed");
+            const rawMsg = verifyErr?.message || "";
+            const friendlyMsg =
+              rawMsg === "internal" || !rawMsg
+                ? "Payment verification could not be completed. Please check your connection and try again."
+                : rawMsg;
+            setPaymentError(friendlyMsg);
             setIsProcessing(false);
           }
         },
@@ -624,7 +725,9 @@ export default function CheckoutPage() {
         },
         modal: {
           ondismiss: () => {
-            console.log("SAFE DIAGNOSTIC LOG — Payment Modal Closed");
+            if (import.meta.env.DEV) {
+              console.log("SAFE DIAGNOSTIC LOG — Payment Modal Closed");
+            }
             setIsProcessing(false);
           },
         },

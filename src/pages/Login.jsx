@@ -96,19 +96,19 @@ export default function Login() {
 
     // Prevent multiple concurrent requests
     if (authState === "sending" || authState === "verifying") {
-      console.warn("⚠️ Already sending OTP, ignoring duplicate request");
+      console.warn("Already sending OTP, ignoring duplicate request");
       return;
     }
 
     setAuthState("sending");
-    console.log("🔵 Sending OTP for:", cleanDigits);
+    console.log("Sending OTP for:", cleanDigits);
 
     try {
       // Add a small delay to ensure DOM is ready
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       const result = await sendOTP(cleanDigits, "recaptcha-container");
-      console.log("✅ OTP sent successfully");
+      console.log("OTP sent successfully");
 
       setConfirmationResult(result);
       setStep("otp");
@@ -116,14 +116,14 @@ export default function Login() {
       setTimer(28);
       setAuthState("idle");
     } catch (err) {
-      console.error("❌ Error sending OTP:", err);
+      console.error("Error sending OTP:", err);
       setErrorMessage(formatAuthError(err));
       setAuthState("error");
       // Try to clear reCAPTCHA on error so user can retry
       try {
         clearRecaptcha();
       } catch (e) {
-        console.warn("⚠️ Could not clear reCAPTCHA on error", e);
+        console.warn("Could not clear reCAPTCHA on error", e);
       }
     }
   };
@@ -135,7 +135,7 @@ export default function Login() {
 
     // Prevent multiple concurrent requests
     if (authState === "sending" || authState === "verifying") {
-      console.warn("⚠️ Already sending OTP, ignoring duplicate request");
+      console.warn("Already sending OTP, ignoring duplicate request");
       return;
     }
 
@@ -155,14 +155,14 @@ export default function Login() {
         otpInputRefs.current[0].focus();
       }
     } catch (err) {
-      console.error("❌ Error resending OTP:", err);
+      console.error("Error resending OTP:", err);
       setErrorMessage(formatAuthError(err));
       setAuthState("error");
       // Try to clear reCAPTCHA on error
       try {
         clearRecaptcha();
       } catch (e) {
-        console.warn("⚠️ Could not clear reCAPTCHA on error", e);
+        console.warn("Could not clear reCAPTCHA on error", e);
       }
     }
   };
@@ -253,7 +253,7 @@ export default function Login() {
       await verifyOTP(confirmationResult, fullOtp);
       setAuthState("success");
       setTimeout(() => {
-        const returnTarget = (redirectPath && redirectPath !== "/bookings") ? redirectPath : "/";
+        const returnTarget = redirectPath || "/";
         navigate(returnTarget, { replace: true });
       }, 1000);
     } catch (err) {
@@ -389,8 +389,8 @@ export default function Login() {
   return (
     <div className="min-h-screen bg-[#FFFBF7] dark:bg-[#07111F] text-charcoal dark:text-white font-sans selection:bg-orange selection:text-white flex flex-col justify-between transition-colors duration-200">
       
-      {/* Invisible reCAPTCHA Anchor Container */}
-      <div id="recaptcha-container" />
+      {/* Invisible reCAPTCHA Anchor Container (flicker-free) */}
+      <div id="recaptcha-container" className="invisible fixed bottom-0 left-0 w-0 h-0 overflow-hidden pointer-events-none" />
 
       {/* Top Navigation Bar */}
       <header className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-5 flex items-center justify-between border-b border-[#E2E8F0]/60 dark:border-[#1E2E42]/60">
@@ -468,21 +468,21 @@ export default function Login() {
           {/* ========================================================
               LEFT COLUMN: BRAND / TRAVEL EXPERIENCE (~45% screen)
              ======================================================== */}
-          <div className="lg:col-span-5 hidden lg:flex flex-col justify-between rounded-3xl relative overflow-hidden p-8 lg:p-10 border border-[#E2E8F0] dark:border-[#1E2E42] shadow-xl shadow-slate-900/5 dark:shadow-2xl min-h-[580px]">
+          <div className="lg:col-span-5 hidden lg:flex flex-col justify-between rounded-2xl relative overflow-hidden p-8 lg:p-10 border border-[#E2E8F0] dark:border-[#1E2E42] shadow-sm min-h-[560px]">
             
             {/* Background Travel Image (Theme Responsive) */}
-            <div className="absolute inset-0 z-0">
+            <div className="absolute inset-0 z-0 overflow-hidden">
               <img
                 src="/login-bus-light.jpg"
                 alt="Scenic mountain road with Zenera tour coach"
-                className={`w-full h-full object-cover object-center transition-opacity duration-700 ${
+                className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-700 ${
                   isDark ? "opacity-0" : "opacity-100"
                 }`}
               />
               <img
                 src="/login-bus-dark.jpg"
                 alt="Cinematic night mountain road with Zenera tour coach"
-                className={`w-full h-full object-cover object-center transition-opacity duration-700 ${
+                className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-700 ${
                   isDark ? "opacity-100" : "opacity-0"
                 }`}
               />
@@ -492,18 +492,18 @@ export default function Login() {
               <div className="absolute inset-0 bg-gradient-to-r from-white/90 via-transparent to-transparent dark:hidden" />
 
               {/* Dark Mode Overlay */}
-              <div className="hidden dark:block absolute inset-0 bg-gradient-to-t from-[#07111F]/95 via-[#07111F]/80 to-[#07111F]/40" />
-              <div className="hidden dark:block absolute inset-0 bg-gradient-to-r from-[#07111F]/90 via-transparent to-transparent" />
+              <div className="hidden dark:block absolute inset-0 bg-gradient-to-t from-[#07111F]/85 via-[#07111F]/50 to-[#07111F]/20" />
+              <div className="hidden dark:block absolute inset-0 bg-gradient-to-r from-[#07111F]/70 via-transparent to-transparent" />
             </div>
 
             {/* Top Brand & Tagline */}
             <div className="relative z-10 space-y-4">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange/10 border border-orange/20 text-orange text-xs font-semibold backdrop-blur-md">
-                <span className="w-1.5 h-1.5 rounded-full bg-orange animate-pulse" />
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-orange/10 border border-orange/20 text-orange text-xs font-medium backdrop-blur-md">
+                <span className="w-1.5 h-1.5 rounded-full bg-orange" />
                 <span>Next-Gen Travel Platform</span>
               </div>
 
-              <h2 className="font-extrabold text-3xl sm:text-4xl text-charcoal dark:text-white tracking-tight leading-[1.12]">
+              <h2 className="font-heading font-bold text-2xl sm:text-3xl text-charcoal dark:text-white tracking-tight leading-tight">
                 Travel More.<br />
                 Worry Less.<br />
                 <span className="text-orange">Zenera Trips.</span>
@@ -597,25 +597,25 @@ export default function Login() {
               <img
                 src="/login-bus-light.jpg"
                 alt="Scenic travel with Zenera Trips"
-                className={`w-full h-full object-cover transition-opacity duration-500 ${
+                className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
                   isDark ? "opacity-0" : "opacity-100"
                 }`}
               />
               <img
                 src="/login-bus-dark.jpg"
                 alt="Cinematic night travel with Zenera Trips"
-                className={`w-full h-full object-cover transition-opacity duration-500 ${
+                className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
                   isDark ? "opacity-100" : "opacity-0"
                 }`}
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent flex flex-col justify-end p-4 text-white">
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent flex flex-col justify-end p-4 text-white z-10 pointer-events-none">
                 <span className="text-xs font-bold uppercase tracking-wider text-orange">Zenera Trips</span>
                 <h3 className="text-lg font-bold">Your trip starts here.</h3>
               </div>
             </div>
 
             {/* Authentication Card */}
-            <div className="bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] rounded-3xl p-6 sm:p-9 lg:p-10 shadow-xl shadow-slate-900/5 dark:shadow-2xl relative overflow-hidden transition-colors duration-200">
+            <div className="bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] rounded-2xl p-6 sm:p-8 shadow-sm relative overflow-hidden transition-colors duration-200">
               
               {/* Minimal 2-Step Progress Indicator */}
               <div className="mb-7 pb-5 border-b border-[#E2E8F0] dark:border-[#1E2E42]">
@@ -805,7 +805,7 @@ export default function Login() {
                     {/* 6 OTP Boxes Form */}
                     <form onSubmit={handleVerifyOTP} className="space-y-6">
                       <div
-                        className="flex items-center justify-center gap-2 sm:gap-3"
+                        className="flex items-center justify-between gap-1.5 xs:gap-2 sm:gap-3 max-w-sm mx-auto w-full"
                         onPaste={handleOtpPaste}
                       >
                         {otpDigits.map((digit, index) => (
@@ -820,14 +820,14 @@ export default function Login() {
                             onChange={(e) => handleOtpDigitChange(index, e.target.value)}
                             onKeyDown={(e) => handleOtpKeyDown(index, e)}
                             aria-label={`Digit ${index + 1} of 6-digit OTP`}
-                            className="w-11 h-13 sm:w-13 sm:h-15 md:w-14 md:h-16 rounded-xl sm:rounded-2xl border-2 border-[#E2E8F0] dark:border-[#1E2E42] bg-[#F5F7FA] dark:bg-[#0A1420] text-center font-mono font-bold text-xl sm:text-2xl text-charcoal dark:text-white focus:border-orange focus:ring-4 focus:ring-orange/15 outline-none transition-all shadow-sm"
+                            className="flex-1 min-w-0 max-w-[46px] h-12 sm:max-w-[52px] sm:h-14 md:max-w-[56px] md:h-16 rounded-xl sm:rounded-2xl border-2 border-[#E2E8F0] dark:border-[#1E2E42] bg-[#F5F7FA] dark:bg-[#0A1420] text-center font-mono font-bold text-lg sm:text-2xl text-charcoal dark:text-white focus:border-orange focus:ring-4 focus:ring-orange/15 outline-none transition-all shadow-sm p-0"
                           />
                         ))}
                       </div>
 
                       {/* Resend OTP Timer & Actions */}
-                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-1">
-                        <div>
+                      <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 pt-1">
+                        <div className="shrink-0">
                           {timer > 0 ? (
                             <span>Resend OTP in <strong className="font-mono text-orange">{formatTimer(timer)}</strong></span>
                           ) : (
@@ -845,7 +845,7 @@ export default function Login() {
                         <button
                           type="button"
                           onClick={handleChangeNumber}
-                          className="text-slate-600 dark:text-slate-400 hover:text-orange font-medium cursor-pointer transition-colors"
+                          className="shrink-0 text-slate-600 dark:text-slate-400 hover:text-orange font-medium cursor-pointer transition-colors"
                         >
                           Change Number
                         </button>

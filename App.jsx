@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import Navbar from "./Navbar";
 import Hero from "./Hero";
@@ -6,24 +7,16 @@ import Destinations from "./src/components/home/Destinations.jsx";
 import WhyZenera from "./WhyZenera";
 import Testimonials from "./Testimonials";
 import HomeCTA from "./src/components/home/HomeCTA.jsx";
+import CityTripNavigation from "./src/components/home/CityTripNavigation.jsx";
 import Footer from "./Footer";
 import BookPage from "./src/pages/Book.jsx";
 import BookingsPage from "./src/pages/Bookings.jsx";
-import BookingDetailPage from "./src/pages/BookingDetail.jsx";
-import DestinationsPage from "./src/pages/Destinations.jsx";
-import DestinationDetailPage from "./src/pages/DestinationDetail.jsx";
-import ProfilePage from "./src/pages/Profile.jsx";
-import NotificationsPage from "./src/pages/Notifications.jsx";
 import CheckoutPage from "./src/pages/Checkout.jsx";
-import BookingConfirmationPage from "./src/pages/BookingConfirmation.jsx";
-import CancellationRefundPage from "./src/pages/CancellationRefund.jsx";
 import NotFoundPage from "./src/pages/NotFound.jsx";
 import ErrorPage from "./src/pages/ErrorPage.jsx";
 import OfflinePage from "./src/pages/Offline.jsx";
 import ErrorBoundary from "./src/components/ErrorBoundary.jsx";
 import Login from "./src/pages/Login.jsx";
-import TourPackages from "./src/pages/TourPackages.jsx";
-import PackageDetail from "./src/pages/PackageDetail.jsx";
 import FirebaseTestPage from "./src/pages/FirebaseTestPage.jsx";
 import ProtectedRoute from "./src/components/ProtectedRoute.jsx";
 import FirebaseDevStatus from "./src/components/FirebaseDevStatus.jsx";
@@ -38,9 +31,29 @@ import { ThemeProvider } from "./src/context/ThemeContext";
 import { ZenAIProvider } from "./src/context/ZenAIContext";
 import ZenAIChatWidget from "./src/components/chat/ZenAIChatWidget";
 
+// Route-level code splitting for secondary pages (Phase 5 Performance)
+const BookingDetailPage = lazy(() => import("./src/pages/BookingDetail.jsx"));
+const DestinationsPage = lazy(() => import("./src/pages/Destinations.jsx"));
+const DestinationDetailPage = lazy(() => import("./src/pages/DestinationDetail.jsx"));
+const ProfilePage = lazy(() => import("./src/pages/Profile.jsx"));
+const NotificationsPage = lazy(() => import("./src/pages/Notifications.jsx"));
+const BookingConfirmationPage = lazy(() => import("./src/pages/BookingConfirmation.jsx"));
+const CancellationRefundPage = lazy(() => import("./src/pages/CancellationRefund.jsx"));
+const TourPackages = lazy(() => import("./src/pages/TourPackages.jsx"));
+const PackageDetail = lazy(() => import("./src/pages/PackageDetail.jsx"));
+const AdminCancellationsPage = lazy(() => import("./src/pages/AdminCancellations.jsx"));
+const AdminDashboard = lazy(() => import("./src/admin/AdminDashboard.jsx"));
+const AdminAuthGuard = lazy(() => import("./src/admin/AdminAuthGuard.jsx"));
+
+const PageRouteLoader = () => (
+  <div className="min-h-[50vh] flex items-center justify-center bg-transparent">
+    <div className="w-8 h-8 rounded-full border-2 border-orange/20 border-t-orange animate-spin" />
+  </div>
+);
+
 function HomePage() {
   usePageSEO({
-    title: "Zenera Trips — Discover Destinations & Book Outstation Road Trips",
+    title: "Zenera Trips - Discover Destinations and Book Outstation trips",
     description:
       "Explore top travel destinations, hill stations, beaches, pilgrimage sites and plan comfortable outstation cab journeys with verified drivers.",
     robots: "index, follow",
@@ -57,6 +70,7 @@ function HomePage() {
         <WhyZenera />
         <Testimonials />
         <HomeCTA />
+        <CityTripNavigation />
       </main>
       <Footer />
     </div>
@@ -74,7 +88,8 @@ export default function App() {
             <ScrollToTop />
             <ErrorBoundary>
               <AppDownloadPrompt />
-              <Routes>
+              <Suspense fallback={<PageRouteLoader />}>
+                <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/destinations" element={<DestinationsPage />} />
           <Route path="/destinations/:destinationId" element={<DestinationDetailPage />} />
@@ -243,12 +258,38 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/admin/cancellations"
+            element={
+              <ProtectedRoute>
+                <AdminCancellationsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/admin" element={<Navigate to="/admin/cancellations" replace />} />
+          <Route
+            path="/zenera-control-7x9p/*"
+            element={
+              <AdminAuthGuard>
+                <AdminDashboard />
+              </AdminAuthGuard>
+            }
+          />
+          <Route
+            path="/zenera-control-7x9p"
+            element={
+              <AdminAuthGuard>
+                <AdminDashboard />
+              </AdminAuthGuard>
+            }
+          />
           <Route path="/offline" element={<OfflinePage />} />
           <Route path="/error" element={<ErrorPage />} />
           <Route path="/500" element={<ErrorPage />} />
           <Route path="/404" element={<NotFoundPage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
+                  <Route path="*" element={<NotFoundPage />} />
+                </Routes>
+              </Suspense>
               <ZenAIChatWidget />
             </ErrorBoundary>
           </ZenAIProvider>

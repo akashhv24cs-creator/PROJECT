@@ -403,7 +403,7 @@ export default function JourneyBuilder({
             <span className="text-xs font-heading font-semibold">
               {isDragOverZone
                 ? "Release to drop stop into route!"
-                : "Drag & drop any nearby stop here to add"}
+                : "Click or drop any nearby stop here to add"}
             </span>
           </div>
         )}

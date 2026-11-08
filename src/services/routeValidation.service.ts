@@ -553,10 +553,14 @@ const KNOWN_PLACE_ALIASES: Record<string, string> = {
 
 /**
  * Checks if two location names or objects refer to the same geographical destination.
+ *
+ * Uses canonical alias normalization first, then coordinate proximity (< 5 km) when
+ * coordinates are available. Falls back to exact canonical key match only — never
+ * substring matching — to avoid false positives like "Margao, Goa" == "Goa".
  */
 export function isSameLocation(loc1: any, loc2: any): boolean {
   if (!loc1 || !loc2) return false;
-  
+
   const extractKey = (loc: any): string => {
     const raw = String(typeof loc === "object" ? loc.name || loc.id || "" : loc)
       .trim()
@@ -571,11 +575,27 @@ export function isSameLocation(loc1: any, loc2: any): boolean {
   const k2 = extractKey(loc2);
 
   if (!k1 || !k2) return false;
-  if (k1 === k2) return true;
 
-  const raw1 = String(typeof loc1 === "object" ? loc1.name || loc1.id || "" : loc1).toLowerCase();
-  const raw2 = String(typeof loc2 === "object" ? loc2.name || loc2.id || "" : loc2).toLowerCase();
+  // Exact canonical key match is sufficient and safe
+  if (k1 === k2) {
+    // Additional guard: if both have coordinates, require them to be within 5 km
+    const c1 = resolveLocationCoordinates(loc1);
+    const c2 = resolveLocationCoordinates(loc2);
+    if (c1 && c2) {
+      return haversineDistanceKm(c1, c2) < 5;
+    }
+    return true;
+  }
 
-  return raw1.includes(k2) || raw2.includes(k1);
+  // Coordinate-based proximity check (< 5 km) when both resolve to coords
+  const c1 = resolveLocationCoordinates(loc1);
+  const c2 = resolveLocationCoordinates(loc2);
+  if (c1 && c2) {
+    return haversineDistanceKm(c1, c2) < 5;
+  }
+
+  // Do NOT fall back to substring matching — that causes false positives
+  // e.g. "Margao, Goa".includes("goa") would incorrectly block valid trips.
+  return false;
 }
 

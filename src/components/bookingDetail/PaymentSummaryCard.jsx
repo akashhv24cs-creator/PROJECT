@@ -1,16 +1,9 @@
-import { formatDateTime } from "../bookings/bookingUtils";
+import { formatDateTime, resolveBookingTotalFare } from "../bookings/bookingUtils";
 
 export default function PaymentSummaryCard({ booking, payments = [], paymentsLoading = false }) {
   if (!booking) return null;
 
-  const totalTripFare =
-    typeof booking.totalFare === "number" && booking.totalFare > 0
-      ? booking.totalFare
-      : typeof booking.totalAmount === "number" && booking.totalAmount > 0
-      ? booking.totalAmount
-      : typeof booking.estimatedFare === "number" && booking.estimatedFare > 0
-      ? booking.estimatedFare
-      : null;
+  const totalTripFare = resolveBookingTotalFare(booking);
 
   const totalAmountPaid = payments.reduce((acc, p) => {
     const status = (p.status || "").toLowerCase();
@@ -88,7 +81,7 @@ export default function PaymentSummaryCard({ booking, payments = [], paymentsLoa
             Total Package Fare
           </span>
           <div className="font-extrabold font-mono text-xl sm:text-2xl text-charcoal dark:text-white">
-            {totalTripFare ? `₹${totalTripFare.toLocaleString("en-IN")}` : "Calculated at End"}
+            ₹{totalTripFare.toLocaleString("en-IN")}
           </div>
           <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-1">
             Includes all tolls, driver allowance & taxes

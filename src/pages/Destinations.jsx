@@ -25,7 +25,7 @@ const CATEGORY_TABS = [
 
 export default function DestinationsPage() {
   usePageSEO({
-    title: "Destinations — Cinematic Travel Film Strip | Zenera Trips",
+    title: "Destinations - Cinematic Travel Film Strip | Zenera Trips",
     description:
       "Discover iconic places across South India. Browse our interactive horizontal destination film strip and plan your next chauffeur-driven road trip.",
     robots: "index, follow",
@@ -499,6 +499,7 @@ export default function DestinationsPage() {
                       alt={dest.alt || dest.name}
                       aspectRatio="aspect-auto"
                       className="w-full h-full"
+                      priority={isActive || Math.abs(idx - activeIndex) <= 1}
                       imgClassName={`w-full h-full object-cover transition-transform duration-700 ease-out ${isActive ? "scale-105" : "scale-100"
                         }`}
                     />
@@ -696,7 +697,7 @@ export default function DestinationsPage() {
 
           {/* Destination Cards Responsive Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-            {displayedCardsList.map((dest) => (
+            {displayedCardsList.map((dest, idx) => (
               <div
                 key={dest.id}
                 className="rounded-3xl border border-[#E2E8F0] dark:border-[#1E2E42] bg-white dark:bg-[#0E1A29] overflow-hidden shadow-sm hover:shadow-2xl hover:border-orange/50 transition-all duration-300 flex flex-col justify-between group"
@@ -708,6 +709,7 @@ export default function DestinationsPage() {
                     alt={dest.alt || dest.name}
                     aspectRatio="aspect-auto"
                     className="w-full h-full"
+                    priority={idx < 6}
                     imgClassName="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 ease-out"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none" />

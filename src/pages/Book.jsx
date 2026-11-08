@@ -57,29 +57,59 @@ export default function BookPage() {
     canonical: "https://zenera-trips.web.app/fleets",
   });
 
+  // Helper to read cached guest booking draft
+  const getCachedDraft = () => {
+    try {
+      const stored = sessionStorage.getItem("zenera_guest_booking_draft") || localStorage.getItem("zenera_guest_booking_draft");
+      return stored ? JSON.parse(stored) : null;
+    } catch (_) {
+      return null;
+    }
+  };
+  const cachedDraft = getCachedDraft();
+
   // URL Query Parameters & State prefill
   const searchParams = new URLSearchParams(location.search);
-  const initialPickup = searchParams.get("pickup") || location.state?.pickupLocation || "";
+  const initialPickup =
+    searchParams.get("pickup") ||
+    searchParams.get("from") ||
+    searchParams.get("origin") ||
+    location.state?.pickupLocation ||
+    location.state?.startLocation ||
+    cachedDraft?.pickupLocation ||
+    cachedDraft?.startLocation ||
+    "";
   const initialDestination =
-    searchParams.get("destination") || searchParams.get("route") || location.state?.destination || "";
+    searchParams.get("destination") ||
+    searchParams.get("to") ||
+    searchParams.get("route") ||
+    location.state?.destination ||
+    cachedDraft?.destination ||
+    "";
   const initialStopsParam = searchParams.get("stops") || "";
   const initialStops = initialStopsParam
     ? initialStopsParam
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean)
-    : location.state?.stops || [];
+    : location.state?.stops ||
+      (Array.isArray(cachedDraft?.detailedDestinations) ? cachedDraft.detailedDestinations : null) ||
+      (Array.isArray(cachedDraft?.secondaryStops) ? cachedDraft.secondaryStops.map((s) => s.name || s) : null) ||
+      [];
 
   // 1. Canonical Vehicle Selection State
   const initialVehicleParam =
     searchParams.get("vehicle") ||
     location.state?.selectedVehicleId ||
     location.state?.vehicleId ||
-    location.state?.vehicleType;
+    location.state?.vehicleType ||
+    cachedDraft?.selectedVehicleId ||
+    cachedDraft?.vehicleId ||
+    cachedDraft?.vehicleType;
 
   const [selectedVehicleId, setSelectedVehicleId] = useState(() => {
     const resolved = resolveFleetVehicle(initialVehicleParam) || resolveVehicle(initialVehicleParam);
-    return resolved?.id || "innova-crysta";
+    return resolved?.id || "Innova Crysta";
   });
 
   // 2. Destination & Route Planning State
@@ -100,7 +130,11 @@ export default function BookPage() {
   // Sync selectedDestId when navigating with destination params
   const [showFleetGallery, setShowFleetGallery] = useState(false);
   useEffect(() => {
-    const destParam = searchParams.get("destination") || searchParams.get("route") || location.state?.destination;
+    const destParam =
+      searchParams.get("destination") ||
+      searchParams.get("to") ||
+      searchParams.get("route") ||
+      location.state?.destination;
     if (destParam) {
       const cleanDest = String(destParam).trim().toLowerCase();
       const match = DESTINATIONS.find(
@@ -114,7 +148,17 @@ export default function BookPage() {
         setSelectedDestId(match.id);
       }
     }
-  }, [location.search, location.state?.destination]);
+
+    const pickupParam =
+      searchParams.get("pickup") ||
+      searchParams.get("from") ||
+      searchParams.get("origin") ||
+      location.state?.pickupLocation ||
+      location.state?.startLocation;
+    if (pickupParam && typeof pickupParam === "string" && pickupParam.trim()) {
+      setPickupLocation(pickupParam.trim());
+    }
+  }, [location.search, location.state]);
 
   const [userStops, setUserStops] = useState(() => {
     if (initialStops.length > 0) {
@@ -160,7 +204,9 @@ export default function BookPage() {
       location.state?.startDate ||
       location.state?.tripStartDate ||
       searchParams.get("startDate") ||
-      searchParams.get("start");
+      searchParams.get("start") ||
+      cachedDraft?.startDate ||
+      cachedDraft?.requestedStartDate;
     const today = getTodayDateStr();
     if (raw) {
       const clean = String(raw).trim();
@@ -183,7 +229,9 @@ export default function BookPage() {
       location.state?.endDate ||
       location.state?.tripEndDate ||
       searchParams.get("endDate") ||
-      searchParams.get("end");
+      searchParams.get("end") ||
+      cachedDraft?.endDate ||
+      cachedDraft?.requestedEndDate;
     const today = getTodayDateStr();
     if (raw) {
       const clean = String(raw).trim();
@@ -206,7 +254,9 @@ export default function BookPage() {
       location.state?.startTime ||
       location.state?.tripTime ||
       searchParams.get("startTime") ||
-      searchParams.get("time");
+      searchParams.get("time") ||
+      cachedDraft?.tripTime ||
+      cachedDraft?.time;
     if (raw) return String(raw).trim();
     return "";
   };
@@ -216,7 +266,9 @@ export default function BookPage() {
   const [tripTime, setTripTime] = useState(getDefaultTripTime);
 
   // 4. Advance Percentage & Backend Pricing
-  const [advancePercent, setAdvancePercent] = useState(25);
+  const [advancePercent, setAdvancePercent] = useState(() => {
+    return typeof cachedDraft?.advancePercent === "number" ? cachedDraft.advancePercent : 25;
+  });
   const [backendEstimate, setBackendEstimate] = useState(null);
   const [isEstimating, setIsEstimating] = useState(false);
 
@@ -619,6 +671,7 @@ export default function BookPage() {
 
   // Continue to checkout handler
   const handleProceedToBooking = async () => {
+    if (isSubmitting) return;
     setErrorMessage("");
 
     if (!pickupLocation?.trim()) {
@@ -684,18 +737,90 @@ export default function BookPage() {
       return;
     }
 
+    const startDateTime = new Date(`${tripStartDate}T${tripTime}:00`);
+    const endDateTime = new Date(`${tripEndDate}T20:00:00`);
+
+    const bookingPayload = {
+      vehicleId: selectedVehicle.id,
+      selectedVehicleId: selectedVehicle.id,
+      vehicleType: selectedVehicle.vehicleType || selectedVehicle.name,
+      vehicleName: selectedVehicle.name,
+      category: selectedVehicle.category,
+      startLocation: pickupLocation,
+      pickupLocation: pickupLocation,
+      origin: pickupLocation,
+      destination: currentDestination.name,
+      destinationId: currentDestination.id,
+      majorDestinations: [currentDestination.name],
+      detailedDestinations: userStops.map((s) => s.name),
+      secondaryStops: userStops,
+      orderedItinerary: authoritativeRoute.orderedItinerary,
+      routeLegs: activeFareLedger.legs || authoritativeRoute.legs,
+      legs: activeFareLedger.legs || authoritativeRoute.legs,
+      actualDistanceKm: activeFareLedger.actualDistanceKm || authoritativeRoute.totalDistanceKm,
+      routeDistanceKm: activeFareLedger.routeDistanceKm || authoritativeRoute.totalDistanceKm,
+      minimumBillableKm: activeFareLedger.minimumBillableKm,
+      billableDistanceKm: activeFareLedger.billableDistanceKm,
+      destinationDistanceKm: destinationDistanceKm,
+      distanceKm: destinationDistanceKm,
+      stopsDistanceKm: stopsDistanceKm,
+      startDate: tripStartDate,
+      endDate: tripEndDate,
+      requestedStartDate: tripStartDate,
+      requestedEndDate: tripEndDate,
+      startDateTime: startDateTime.toISOString(),
+      endDateTime: endDateTime.toISOString(),
+      time: tripTime,
+      tripTime: tripTime,
+      passengers: selectedVehicle.capacity || 4,
+      passengersCount: selectedVehicle.capacity || 4,
+      totalAmount: totalAmount,
+      totalFare: totalAmount,
+      estimatedFare: totalAmount,
+      fare: totalAmount,
+      advancePercent: advancePercent,
+      advanceAmount: calculatedAdvanceAmount,
+      balanceDue: calculatedBalanceDue,
+      remainingBalance: calculatedBalanceDue,
+      baseFare: fareDetails?.baseCharges || activeFareLedger.baseFare || activeFareLedger.baseVehicleFare,
+      baseVehicleFare: fareDetails?.baseCharges || activeFareLedger.baseVehicleFare || activeFareLedger.baseFare,
+      driverAllowance: fareDetails?.driverAllowance ?? (activeFareLedger.totalAllowance || activeFareLedger.driverAllowance),
+      totalAllowance: fareDetails?.driverAllowance ?? (activeFareLedger.totalAllowance || activeFareLedger.driverAllowance),
+      platformFee: fareDetails?.platformFee || activeFareLedger.platformFee || 95,
+      gst: fareDetails?.gst || activeFareLedger.gst || activeFareLedger.gstAmount,
+      taxes: fareDetails?.gst || activeFareLedger.gst || activeFareLedger.gstAmount,
+      discounts: 0,
+      ratePerKm: activeFareLedger.vehicleRatePerKm || selectedVehicle.pricePerKm,
+      pricePerKm: activeFareLedger.pricePerKm || selectedVehicle.pricePerKm,
+      dailyAllowance: activeFareLedger.dailyAllowance || selectedVehicle.dailyAllowance,
+      minKmPerDay: activeFareLedger.minKmPerDay || selectedVehicle.minKmPerDay,
+      tripDays: activeFareLedger.tripDays,
+      destinationImage: currentDestination.image,
+      idempotencyKey: `idk_${currentUser?.uid || "guest"}_${pickupLocation}_${currentDestination.id}_${tripStartDate}_${selectedVehicle.id}`,
+      createdAt: new Date().toISOString(),
+    };
+
+    // If user is not authenticated, preserve full booking configuration and redirect to login
     if (!isAuthenticated || !currentUser) {
-      const returnUrl = `/fleets?pickup=${encodeURIComponent(pickupLocation)}&destination=${encodeURIComponent(currentDestination.name)}&vehicle=${encodeURIComponent(selectedVehicle.id)}&start=${encodeURIComponent(tripStartDate)}`;
-      navigate(`/login?redirect=${encodeURIComponent(returnUrl)}`);
+      try {
+        sessionStorage.setItem("zenera_guest_booking_draft", JSON.stringify(bookingPayload));
+        localStorage.setItem("zenera_guest_booking_draft", JSON.stringify(bookingPayload));
+      } catch (err) {
+        console.warn("Storage save error:", err);
+      }
+
+      navigate(`/login?redirect=${encodeURIComponent("/checkout")}`, {
+        state: {
+          from: { pathname: "/checkout" },
+          guestBooking: bookingPayload,
+        },
+      });
       return;
     }
 
     setIsSubmitting(true);
 
     try {
-      const startDateTime = new Date(`${tripStartDate}T${tripTime}:00`);
-      const endDateTime = new Date(`${tripEndDate}T20:00:00`);
-
       if (import.meta.env.DEV) {
         console.log("SAFE DIAGNOSTIC LOG — Fare Calculated:", {
           distance: activeFareLedger.actualDistanceKm || authoritativeRoute.totalDistanceKm,
@@ -715,58 +840,7 @@ export default function BookPage() {
         });
       }
 
-      const bookingResult = await createBooking({
-        vehicleId: selectedVehicle.id,
-        selectedVehicleId: selectedVehicle.id,
-        vehicleType: selectedVehicle.vehicleType || selectedVehicle.name,
-        vehicleName: selectedVehicle.name,
-        category: selectedVehicle.category,
-        startLocation: pickupLocation,
-        pickupLocation: pickupLocation,
-        origin: pickupLocation,
-        destination: currentDestination.name,
-        majorDestinations: [currentDestination.name],
-        detailedDestinations: userStops.map((s) => s.name),
-        secondaryStops: userStops,
-        orderedItinerary: authoritativeRoute.orderedItinerary,
-        routeLegs: activeFareLedger.legs || authoritativeRoute.legs,
-        legs: activeFareLedger.legs || authoritativeRoute.legs,
-        actualDistanceKm: activeFareLedger.actualDistanceKm || authoritativeRoute.totalDistanceKm,
-        routeDistanceKm: activeFareLedger.routeDistanceKm || authoritativeRoute.totalDistanceKm,
-        minimumBillableKm: activeFareLedger.minimumBillableKm,
-        billableDistanceKm: activeFareLedger.billableDistanceKm,
-        destinationDistanceKm: destinationDistanceKm,
-        distanceKm: destinationDistanceKm,
-        stopsDistanceKm: stopsDistanceKm,
-        startDate: tripStartDate,
-        endDate: tripEndDate,
-        requestedStartDate: tripStartDate,
-        requestedEndDate: tripEndDate,
-        startDateTime: startDateTime.toISOString(),
-        endDateTime: endDateTime.toISOString(),
-        time: tripTime,
-        tripTime: tripTime,
-        totalAmount: totalAmount,
-        totalFare: totalAmount,
-        estimatedFare: totalAmount,
-        advancePercent: advancePercent,
-        advanceAmount: calculatedAdvanceAmount,
-        balanceDue: calculatedBalanceDue,
-        remainingBalance: calculatedBalanceDue,
-        baseFare: fareDetails?.baseCharges || activeFareLedger.baseFare || activeFareLedger.baseVehicleFare,
-        baseVehicleFare: fareDetails?.baseCharges || activeFareLedger.baseVehicleFare || activeFareLedger.baseFare,
-        driverAllowance: fareDetails?.driverAllowance ?? (activeFareLedger.totalAllowance || activeFareLedger.driverAllowance),
-        totalAllowance: fareDetails?.driverAllowance ?? (activeFareLedger.totalAllowance || activeFareLedger.driverAllowance),
-        platformFee: fareDetails?.platformFee || activeFareLedger.platformFee || 95,
-        gst: fareDetails?.gst || activeFareLedger.gst || activeFareLedger.gstAmount,
-        taxes: fareDetails?.gst || activeFareLedger.gst || activeFareLedger.gstAmount,
-        discounts: 0,
-        ratePerKm: activeFareLedger.vehicleRatePerKm || selectedVehicle.pricePerKm,
-        pricePerKm: activeFareLedger.pricePerKm || selectedVehicle.pricePerKm,
-        dailyAllowance: activeFareLedger.dailyAllowance || selectedVehicle.dailyAllowance,
-        minKmPerDay: activeFareLedger.minKmPerDay || selectedVehicle.minKmPerDay,
-        tripDays: activeFareLedger.tripDays,
-      });
+      const bookingResult = await createBooking(bookingPayload);
 
       if (bookingResult.error || !bookingResult.bookingId) {
         setErrorMessage(
@@ -929,7 +1003,7 @@ export default function BookPage() {
                   onClick={() => setShowFleetGallery(false)}
                   className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#152436] text-slate-500 hover:text-charcoal dark:hover:text-white text-xs font-bold transition-colors cursor-pointer"
                 >
-                  ✕ Close Gallery
+                  Close Gallery
                 </button>
               </div>
 
@@ -947,7 +1021,7 @@ export default function BookPage() {
                   {fleetsError}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4 sm:gap-5">
+                <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 sm:gap-4 md:gap-5">
                   {fleets.map((vehicle) => {
                     const isSelected =
                       vehicle.id?.toLowerCase() === selectedVehicleId?.toLowerCase() ||
@@ -970,16 +1044,16 @@ export default function BookPage() {
                             setSelectedVehicleId(vehicle.id);
                           }
                         }}
-                        className={`p-3.5 rounded-2xl border transition-all duration-200 flex flex-col justify-between cursor-pointer select-none group ${
+                        className={`p-2.5 sm:p-3.5 rounded-2xl border transition-all duration-200 flex flex-col justify-between cursor-pointer select-none group ${
                           isSelected
                             ? "bg-white dark:bg-[#0E1A29] border-orange ring-2 ring-orange/30 shadow-md"
                             : "bg-white dark:bg-[#0E1A29] border-[#E2E8F0] dark:border-[#1E2E42] hover:border-orange/60 hover:shadow-md"
                         }`}
                       >
-                        <div className="relative w-full aspect-[16/10] mb-3 overflow-hidden rounded-xl bg-slate-100 dark:bg-[#152436] border border-slate-200/60 dark:border-slate-800">
+                        <div className="relative w-full aspect-[16/10] mb-2 sm:mb-3 overflow-hidden rounded-xl bg-slate-100 dark:bg-[#152436] border border-slate-200/60 dark:border-slate-800">
                           {isSelected && (
-                            <div className="absolute inset-x-0 top-0 z-10 h-6 bg-orange text-white flex items-center justify-center font-heading font-extrabold text-[10px] uppercase tracking-wider shadow-xs pointer-events-none">
-                              SELECTED ✓
+                            <div className="absolute inset-x-0 top-0 z-10 h-5 sm:h-5.5 bg-orange text-white flex items-center justify-center font-heading font-semibold text-[10px] uppercase tracking-wide pointer-events-none">
+                              Selected
                             </div>
                           )}
                           <VehicleCardImage
@@ -989,18 +1063,18 @@ export default function BookPage() {
                           />
                         </div>
 
-                        <div className="text-center pt-2 border-t border-slate-100 dark:border-[#1E2E42]">
-                          <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                            <h4 className="font-heading font-extrabold text-sm text-charcoal dark:text-white truncate">
+                        <div className="text-center pt-1.5 sm:pt-2 border-t border-slate-100 dark:border-[#1E2E42]">
+                          <div className="flex items-center justify-center gap-1 sm:gap-1.5 flex-wrap">
+                            <h4 className="font-heading font-semibold text-xs sm:text-sm text-charcoal dark:text-white truncate max-w-full">
                               {vehicle.name}
                             </h4>
                             {vehicle.seats && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                              <span className="text-[10px] font-medium px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">
                                 {String(vehicle.seats).replace(/seats?/i, "s").replace(/\+1/g, "")}
                               </span>
                             )}
                           </div>
-                          <p className="font-heading font-black text-sm text-orange mt-1">
+                          <p className="font-mono font-bold text-xs sm:text-sm text-orange mt-0.5 sm:mt-1">
                             {priceDisplay}
                           </p>
                         </div>

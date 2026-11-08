@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { useFleetPricing } from "./src/services/fleet.service";
+import VehicleCardImage from "./src/components/fleets/VehicleCardImage";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 25 },
@@ -25,19 +26,17 @@ export default function Fleet() {
 
         {/* Header */}
         <motion.div
-          className="mb-14 lg:mb-18"
+          className="mb-10 sm:mb-12"
           initial="hidden"
           whileInView="visible"
           viewport={{ once: true }}
           variants={fadeUp}
         >
-          <span className="inline-block text-xs font-semibold tracking-widest uppercase text-orange mb-4">
-            Fleet
+          <span className="inline-block text-xs font-semibold tracking-wider uppercase text-orange mb-2">
+            Verified Fleet
           </span>
-          <h2 className="font-heading font-extrabold text-4xl lg:text-5xl text-theme-text-primary leading-tight">
-            Every vehicle.
-            <br />
-            One platform.
+          <h2 className="font-heading font-bold text-2xl sm:text-3xl lg:text-4xl text-theme-text-primary tracking-tight">
+            Every vehicle for every journey
           </h2>
         </motion.div>
 
@@ -86,11 +85,11 @@ export default function Fleet() {
                 key={v.id || v.name}
                 variants={fadeUp}
                 onClick={() => navigate(`/book?vehicle=${encodeURIComponent(v.name)}`)}
-                className="relative flex flex-col items-center justify-between p-5 rounded-2xl border border-theme-border bg-theme-card shadow-theme-card hover:border-orange hover:shadow-lg hover:shadow-orange/10 hover:-translate-y-1 transition-all duration-300 cursor-pointer group"
+                className="relative flex flex-col justify-between p-3.5 sm:p-4 rounded-2xl border border-theme-border bg-theme-card shadow-sm hover:border-orange/60 hover:shadow-md transition-all duration-200 cursor-pointer group hover:-translate-y-0.5"
               >
                 {/* Tag */}
                 {v.tag && (
-                  <span className={`absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-sm ${
+                  <span className={`absolute -top-2.5 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap text-[9px] font-semibold px-2 py-0.5 rounded-md shadow-xs ${
                     v.tag === "Most Popular"
                       ? "bg-orange text-white"
                       : "bg-theme-surface-elevated text-theme-text-primary border border-theme-border"
@@ -99,22 +98,26 @@ export default function Fleet() {
                   </span>
                 )}
 
-                {/* Icon */}
-                <span className="text-4xl mb-3 mt-1 group-hover:scale-110 transition-transform duration-200">
-                  {v.icon || "🚗"}
-                </span>
+                {/* Real Vehicle Photography */}
+                <div className="w-full aspect-[16/10] mb-2.5 overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800">
+                  <VehicleCardImage
+                    vehicleId={v.id}
+                    vehicleName={v.name}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
 
-                {/* Name */}
-                <h3 className="font-heading font-bold text-theme-text-primary text-sm text-center leading-tight mb-1.5">
-                  {v.name}
-                </h3>
-
-                {/* Seats */}
-                <p className="text-theme-text-muted text-xs mb-3 text-center">{v.seats}</p>
+                {/* Name & Seats */}
+                <div className="text-center my-1">
+                  <h3 className="font-heading font-semibold text-theme-text-primary text-xs sm:text-sm truncate">
+                    {v.name}
+                  </h3>
+                  <p className="text-theme-text-muted text-[11px] mt-0.5">{v.seats}</p>
+                </div>
 
                 {/* Price */}
-                <div className="w-full text-center py-1.5 px-2 rounded-lg bg-theme-surface-secondary group-hover:bg-orange/10 transition-colors duration-200">
-                  <span className="font-heading font-bold text-theme-text-primary group-hover:text-orange text-sm transition-colors duration-200">
+                <div className="w-full text-center py-1 px-2 rounded-lg bg-theme-surface-secondary group-hover:bg-orange/10 transition-colors duration-150 mt-1">
+                  <span className="font-mono font-bold text-theme-text-primary group-hover:text-orange text-xs transition-colors duration-150">
                     ₹{v.pricePerKm || v.backendRatePerKm}/km
                   </span>
                 </div>

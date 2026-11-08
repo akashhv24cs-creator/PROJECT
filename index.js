@@ -21,17 +21,19 @@ export const BRAND = {
 
 export const LINKS = {
   whatsapp: "https://wa.me/919353739983",
+  phone: "tel:9353739983",
+  supportNumber: "9353739983",
   playStore: "https://play.google.com/store",
   appStore: null,
 };
 
 export const VEHICLES = [
-  { id: "dzire",           name: "Swift Dzire / Etios", vehicleType: "Sedan",          category: "sedan", seats: "4 seats",     price: "₹11/km", icon: "🚗", tag: null },
-  { id: "ertiga",          name: "Maruti Ertiga",       vehicleType: "Ertiga",         category: "suv",   seats: "6–7 seats",   price: "₹12/km", icon: "🚙", tag: null },
-  { id: "innova-crysta",   name: "Toyota Innova Crysta", vehicleType: "Innova Crysta", category: "suv",   seats: "7 seats",     price: "₹16/km", icon: "🚐", tag: "Premium" },
-  { id: "tempo-traveller", name: "Tempo Traveller",     vehicleType: "Tempo Traveller", category: "tempo", seats: "12–17 seats", price: "₹15/km", icon: "🚌", tag: "Most Popular" },
-  { id: "mini-bus",        name: "Mini Bus",            vehicleType: "Mini Bus",       category: "bus",   seats: "20–35 seats", price: "₹22/km", icon: "🚍", tag: null },
-  { id: "luxury-bus",      name: "Luxury Bus",          vehicleType: "Bus",            category: "bus",   seats: "40+ seats",   price: "₹30/km", icon: "🚎", tag: null },
+  { id: "dzire",           name: "Swift Dzire / Etios", vehicleType: "Sedan",          category: "sedan", seats: "4 seats",     price: "₹11/km", icon: "", tag: null },
+  { id: "ertiga",          name: "Maruti Ertiga",       vehicleType: "Ertiga",         category: "suv",   seats: "6–7 seats",   price: "₹12/km", icon: "", tag: null },
+  { id: "innova-crysta",   name: "Toyota Innova Crysta", vehicleType: "Innova Crysta", category: "suv",   seats: "7 seats",     price: "₹16/km", icon: "", tag: "Premium" },
+  { id: "tempo-traveller", name: "Tempo Traveller",     vehicleType: "Tempo Traveller", category: "tempo", seats: "12–17 seats", price: "₹15/km", icon: "", tag: "Most Popular" },
+  { id: "mini-bus",        name: "Mini Bus",            vehicleType: "Mini Bus",       category: "bus",   seats: "20–35 seats", price: "₹22/km", icon: "", tag: null },
+  { id: "luxury-bus",      name: "Luxury Bus",          vehicleType: "Bus",            category: "bus",   seats: "40+ seats",   price: "₹30/km", icon: "", tag: null },
 ];
 
 export const ROUTES = [

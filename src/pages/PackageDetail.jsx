@@ -475,10 +475,30 @@ export default function PackageDetail() {
     return Math.round((totalCalculatedPrice * 25) / 100);
   }, [totalCalculatedPrice]);
 
-  // Navigate directly to Book page
+  // Navigate directly to Book page with prefilled package parameters
   const handleProceedToBook = () => {
+    let calculatedEndDate = selectedTripDate;
+    try {
+      const days = parseInt(String(packageData.duration || "2"), 10) || 2;
+      const d = new Date(selectedTripDate);
+      d.setDate(d.getDate() + Math.max(0, days - 1));
+      calculatedEndDate = d.toISOString().split("T")[0];
+    } catch (_) {}
+
     navigate(
-      `/book?destination=${encodeURIComponent(packageData.destination)}&route=${encodeURIComponent(packageData.name)}&vehicle=${encodeURIComponent(packageData.suggestedVehicle)}&start=${encodeURIComponent(selectedTripDate)}&pickup=Bangalore`
+      `/book?destination=${encodeURIComponent(packageData.destination)}&route=${encodeURIComponent(packageData.name)}&vehicle=${encodeURIComponent(packageData.suggestedVehicle)}&start=${encodeURIComponent(selectedTripDate)}&end=${encodeURIComponent(calculatedEndDate)}&pickup=Bangalore`,
+      {
+        state: {
+          destination: packageData.destination,
+          route: packageData.name,
+          vehicleId: packageData.suggestedVehicle,
+          startDate: selectedTripDate,
+          endDate: calculatedEndDate,
+          packageId: packageData.id,
+          packagePrice: totalCalculatedPrice,
+          pickupLocation: "Bangalore",
+        },
+      }
     );
   };
 

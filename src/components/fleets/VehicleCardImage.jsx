@@ -29,16 +29,13 @@ const VEHICLE_IMAGE_MAP = {
   "luxury bus": "/vehicles/luxury-bus.jpg",
 };
 
-export default function VehicleCardImage({ vehicleId, vehicleName, className = "" }) {
-  const [imageLoaded, setImageLoaded] = useState(false);
-  const [hasError, setHasError] = useState(false);
-
+export function getVehicleImageSrc(vehicleId, vehicleName) {
   const id = (vehicleId || "").trim().toLowerCase();
   const name = (vehicleName || "").trim().toLowerCase();
 
-  let imageSrc = VEHICLE_IMAGE_MAP[id] || VEHICLE_IMAGE_MAP[name] || "/vehicles/innova-crysta.jpg";
+  let imageSrc = VEHICLE_IMAGE_MAP[id] || VEHICLE_IMAGE_MAP[name];
 
-  if (!VEHICLE_IMAGE_MAP[id] && !VEHICLE_IMAGE_MAP[name]) {
+  if (!imageSrc) {
     if (name.includes("dzire") || name.includes("etios") || name.includes("sedan") || name.includes("honda") || name.includes("hatchback")) {
       imageSrc = "/vehicles/dzire.jpg";
     } else if (name.includes("ertiga")) {
@@ -51,8 +48,19 @@ export default function VehicleCardImage({ vehicleId, vehicleName, className = "
       imageSrc = "/vehicles/mini-bus.jpg";
     } else if (name.includes("luxury bus") || name.includes("bus")) {
       imageSrc = "/vehicles/luxury-bus.jpg";
+    } else {
+      imageSrc = "/vehicles/dzire.jpg";
     }
   }
+
+  return imageSrc;
+}
+
+export default function VehicleCardImage({ vehicleId, vehicleName, className = "" }) {
+  const [imageLoaded, setImageLoaded] = useState(false);
+  const [hasError, setHasError] = useState(false);
+
+  const imageSrc = getVehicleImageSrc(vehicleId, vehicleName);
 
   return (
     <div className={`w-full aspect-[16/10] bg-slate-100 dark:bg-[#152436] rounded-2xl flex items-center justify-center relative overflow-hidden ${className}`}>

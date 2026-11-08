@@ -42,7 +42,7 @@ export default function JourneyProgress({
           }`}
           title={isAutoPlaying ? "Pause Auto-Drive" : "Start Auto-Drive"}
         >
-          <span>{isAutoPlaying ? "⏸ Pause Tour" : "▶ Auto Cruise"}</span>
+          <span>{isAutoPlaying ? "Pause Tour" : "Auto Cruise"}</span>
         </button>
       </div>
 

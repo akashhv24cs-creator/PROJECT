@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { webcancelbooking } from "../../services/booking.service";
+import { requestBookingCancellation } from "../../services/booking.service";
 import { useAuth } from "../../hooks/useAuth";
 import { formatDate, formatTime } from "./bookingUtils";
 import {
@@ -16,10 +16,8 @@ export default function CancelBookingModal({
   onSuccess,
 }) {
   const { currentUser } = useAuth();
-  const [cancelling, setCancelling] = useState(false);
-  const [selectedReason, setSelectedReason] = useState(CANCELLATION_REASONS[0]);
-  const [additionalDetails, setAdditionalDetails] = useState("");
-  const [confirmedCheckbox, setConfirmedCheckbox] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [reason, setReason] = useState("");
   const [error, setError] = useState(null);
 
   // Live calculation of refund policy, deduction, and bracket
@@ -36,73 +34,61 @@ export default function CancelBookingModal({
     "Outstation Trip";
   const bookingCode = booking.bookingId || booking.id;
 
-  // Validation rules
-  const isOther = selectedReason === "Other";
-  const isOtherValid = !isOther || additionalDetails.trim().length >= 8;
-  const isFormValid =
-    Boolean(selectedReason) &&
-    isOtherValid &&
-    confirmedCheckbox &&
-    !cancelling &&
-    estimate.isCancellable;
+  // Validation rules: Cancellation reason is mandatory (minimum 5 characters)
+  const isReasonValid = reason.trim().length >= 5;
+  const isFormValid = isReasonValid && !submitting && estimate.isCancellable;
 
-  const handleConfirmCancel = async () => {
-    if (!currentUser?.uid || !booking?.id || cancelling) return;
+  const handleSubmitRequest = async () => {
+    if (!currentUser?.uid || !booking?.id || submitting) return;
 
-    if (!selectedReason) {
-      setError("Please select a reason for cancelling this booking.");
+    if (!reason.trim()) {
+      setError("Please tell us why you want to cancel this booking.");
       return;
     }
 
-    if (isOther && additionalDetails.trim().length < 8) {
-      setError("Please provide a brief explanation for selecting 'Other' (at least 8 characters).");
+    if (reason.trim().length < 5) {
+      setError("Please enter a detailed cancellation reason (at least 5 characters).");
       return;
     }
 
-    if (!confirmedCheckbox) {
-      setError("Please confirm that you understand this cancellation is permanent.");
-      return;
-    }
-
-    setCancelling(true);
+    setSubmitting(true);
     setError(null);
 
     try {
       const targetId = booking.bookingId || booking.id;
-      const res = await webcancelbooking(
+      const res = await requestBookingCancellation(
         currentUser.uid,
         targetId,
-        selectedReason,
-        additionalDetails.trim()
+        reason.trim(),
+        ""
       );
 
       if (res.success) {
         if (onSuccess) {
           onSuccess({
-            message: res.message || "Booking cancelled successfully.",
-            refundAmount: res.refundAmount,
-            deductionAmount: res.deductionAmount,
-            deductionReason: res.deductionReason,
-            refundStatus: res.refundStatus,
-            cancellationBracket: res.cancellationBracket,
-            cancellationReason: res.cancellationReason || selectedReason,
-            cancellationDetails: res.cancellationDetails || additionalDetails.trim(),
+            message:
+              res.message ||
+              "Your cancellation request has been submitted successfully. Our team will review your request.",
+            bookingId: targetId,
+            status: "cancellation_requested",
+            cancellationReason: reason.trim(),
+            cancellation: res.cancellation,
           });
         }
         onClose();
       } else {
-        setError(res.error || "Unable to cancel booking. Please try again.");
+        setError(res.error || "Unable to submit cancellation request. Please try again.");
       }
     } catch (err) {
-      console.error("Cancel booking error:", err);
+      console.error("Submit cancellation request error:", err);
       setError("An unexpected error occurred while communicating with the server.");
     } finally {
-      setCancelling(false);
+      setSubmitting(false);
     }
   };
 
   const handleClose = () => {
-    if (cancelling) return;
+    if (submitting) return;
     setError(null);
     onClose();
   };
@@ -131,17 +117,17 @@ export default function CancelBookingModal({
             {/* Header */}
             <div className="flex items-start justify-between pb-4 border-b border-[#E2E8F0] dark:border-[#1E2E42]">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center justify-center shrink-0">
                   <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                   </svg>
                 </div>
                 <div>
                   <h3 className="font-extrabold text-xl sm:text-2xl tracking-tight">
-                    Cancel Booking
+                    Request Booking Cancellation
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Review your itinerary, refund estimate, and confirm cancellation.
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Please tell us why you want to cancel this booking. Your request will be reviewed by our admin team.
                   </p>
                 </div>
               </div>
@@ -149,7 +135,7 @@ export default function CancelBookingModal({
               <button
                 type="button"
                 onClick={handleClose}
-                disabled={cancelling}
+                disabled={submitting}
                 className="p-2 rounded-xl text-slate-400 hover:text-charcoal dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
                 title="Close"
               >
@@ -205,22 +191,20 @@ export default function CancelBookingModal({
               </div>
             )}
 
-            {/* 2. Live Financial Breakdown & Applicable Policy Bracket */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-orange/5 via-transparent to-amber-500/5 border border-orange/20 space-y-3.5">
-              <div className="flex items-center justify-between pb-2 border-b border-orange/15">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-orange">
-                    Refund & Deduction Estimate
-                  </span>
-                </div>
+            {/* 2. Cancellation Policy & Estimated Refund Notice */}
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/5 via-transparent to-orange/5 border border-amber-500/20 space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-amber-500/15">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  Applicable Refund Policy Upon Admin Approval
+                </span>
                 {estimate.activeBracket && (
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-orange/10 text-orange border border-orange/30">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                     {estimate.hoursRemaining}h before trip
                   </span>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                 <div className="p-2.5 rounded-xl bg-white dark:bg-[#152436] border border-[#E2E8F0] dark:border-[#1E2E42]">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block truncate">
                     Total Booking Fare
@@ -232,27 +216,16 @@ export default function CancelBookingModal({
 
                 <div className="p-2.5 rounded-xl bg-white dark:bg-[#152436] border border-[#E2E8F0] dark:border-[#1E2E42]">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block truncate">
-                    Amount Paid Online
+                    Amount Paid
                   </span>
                   <span className="font-mono font-bold text-sm text-charcoal dark:text-white">
                     ₹{estimate.amountPaid.toLocaleString("en-IN")}
                   </span>
                 </div>
 
-                <div className="p-2.5 rounded-xl bg-rose-500/5 dark:bg-rose-500/10 border border-rose-500/20">
-                  <span className="text-[10px] uppercase font-bold text-rose-600 dark:text-rose-400 block truncate">
-                    Est. Cancellation Fee
-                  </span>
-                  <span className="font-mono font-bold text-sm text-rose-600 dark:text-rose-400">
-                    {estimate.deductionAmount > 0
-                      ? `- ₹${estimate.deductionAmount.toLocaleString("en-IN")}`
-                      : "₹0 (Zero Fee)"}
-                  </span>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 col-span-2 sm:col-span-1">
                   <span className="text-[10px] uppercase font-bold text-emerald-600 dark:text-emerald-400 block truncate">
-                    Est. Refundable Amount
+                    Est. Refundable
                   </span>
                   <span className="font-mono font-extrabold text-base text-emerald-600 dark:text-emerald-400">
                     ₹{estimate.refundableAmount.toLocaleString("en-IN")}
@@ -260,148 +233,48 @@ export default function CancelBookingModal({
                 </div>
               </div>
 
-              {estimate.activeBracket && (
-                <div className="text-[11px] text-slate-600 dark:text-slate-300 flex items-start gap-1.5 pt-1">
-                  <span className="font-bold text-charcoal dark:text-white">Applied Bracket:</span>
-                  <span>{estimate.activeBracket.hoursLabel} ({estimate.activeBracket.deductionRule})</span>
-                </div>
-              )}
-
-              <p className="text-[10px] text-slate-400 dark:text-slate-500 leading-snug italic">
-                * Note: Displayed refund is calculated from server time and collected advance records. The backend validates authoritative timestamps upon final submission.
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                Once reviewed and approved by our admin team, your booking will be cancelled and refund will be processed according to policy.
               </p>
             </div>
 
-            {/* 3. Refund Policy Display Table (Phase 8) */}
+            {/* 3. Mandatory Cancellation Reason Text Area */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                  Zenera Trips Cancellation Policy
+              <div className="flex items-center justify-between text-xs font-bold">
+                <label className="text-slate-700 dark:text-slate-200">
+                  Cancellation Reason <span className="text-rose-500">*</span>
+                </label>
+                <span className="text-[10px] text-slate-400 font-mono">
+                  {reason.length} / 500
                 </span>
-                <span className="text-[10px] font-bold text-slate-400">Standard Outstation Rates</span>
               </div>
 
-              <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#1E2E42] overflow-hidden text-xs">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-[#F5F7FA] dark:bg-[#152436] border-b border-[#E2E8F0] dark:border-[#1E2E42] text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                      <th className="py-2.5 px-3 sm:px-4">Time Before Trip</th>
-                      <th className="py-2.5 px-3 sm:px-4">Deduction Rule</th>
-                      <th className="py-2.5 px-3 sm:px-4 text-right">Applicability</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E2E42]">
-                    {REFUND_POLICY_TABLE.map((tier) => {
-                      const isCurrent = estimate.activeBracket?.id === tier.id;
-                      return (
-                        <tr
-                          key={tier.id}
-                          className={`transition-colors ${
-                            isCurrent
-                              ? "bg-orange/10 dark:bg-orange/15 font-semibold text-orange dark:text-orangeLight"
-                              : "hover:bg-slate-50 dark:hover:bg-white/[0.02] text-slate-600 dark:text-slate-300"
-                          }`}
-                        >
-                          <td className="py-2.5 px-3 sm:px-4">
-                            <span className="font-bold">{tier.hoursLabel}</span>
-                          </td>
-                          <td className="py-2.5 px-3 sm:px-4">
-                            <span>{tier.deductionRule}</span>
-                          </td>
-                          <td className="py-2.5 px-3 sm:px-4 text-right">
-                            {isCurrent ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange text-white text-[9px] font-extrabold uppercase tracking-wider shadow-xs">
-                                <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
-                                Current
-                              </span>
-                            ) : (
-                              <span className="text-slate-400 text-[11px]">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* 4. Cancellation Reason Selector (Phase 3) */}
-            <div className="space-y-3">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block">
-                Why are you cancelling this booking? <span className="text-rose-500">*</span>
-              </label>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                {CANCELLATION_REASONS.map((r) => (
-                  <label
-                    key={r}
-                    className={`flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer transition-all ${
-                      selectedReason === r
-                        ? "border-orange bg-orange/5 dark:bg-orange/10 text-charcoal dark:text-white font-bold shadow-xs"
-                        : "border-[#E2E8F0] dark:border-[#1E2E42] bg-[#F5F7FA] dark:bg-[#152436] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700"
+              {/* Quick Suggestion Pills */}
+              <div className="flex flex-wrap gap-1.5 pb-1">
+                {CANCELLATION_REASONS.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => setReason(suggestion)}
+                    className={`text-[11px] px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
+                      reason === suggestion
+                        ? "bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300 font-bold"
+                        : "bg-[#F5F7FA] dark:bg-[#152436] border-[#E2E8F0] dark:border-[#1E2E42] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700"
                     }`}
                   >
-                    <input
-                      type="radio"
-                      name="cancellationReason"
-                      value={r}
-                      checked={selectedReason === r}
-                      onChange={(e) => setSelectedReason(e.target.value)}
-                      disabled={cancelling}
-                      className="text-orange focus:ring-orange focus:ring-offset-0 cursor-pointer"
-                    />
-                    <span className="truncate">{r}</span>
-                  </label>
+                    {suggestion}
+                  </button>
                 ))}
               </div>
 
-              {/* Multiline Text Field for Additional Details */}
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between text-xs font-bold">
-                  <label className="text-slate-700 dark:text-slate-200">
-                    {isOther ? (
-                      <span>
-                        Please explain why you are cancelling <span className="text-rose-500">*</span>
-                      </span>
-                    ) : (
-                      <span>Additional Details (Optional)</span>
-                    )}
-                  </label>
-                  <span className="text-[10px] text-slate-400">
-                    {additionalDetails.length} / 500
-                  </span>
-                </div>
-
-                <textarea
-                  value={additionalDetails}
-                  onChange={(e) => setAdditionalDetails(e.target.value.slice(0, 500))}
-                  placeholder={
-                    isOther
-                      ? "Please tell us more about why you need to cancel this trip (minimum 8 characters)..."
-                      : "Any feedback or specific details about your cancellation (optional)..."
-                  }
-                  rows={3}
-                  disabled={cancelling}
-                  className="w-full p-3 rounded-xl border border-[#CBD5E1] dark:border-[#334155] bg-[#F5F7FA] dark:bg-[#152436] text-charcoal dark:text-white text-xs placeholder:text-slate-400 focus:ring-2 focus:ring-orange focus:border-orange focus:outline-none transition-all resize-none"
-                />
-              </div>
-            </div>
-
-            {/* 5. Accidental Cancellation Prevention Checkbox */}
-            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#152436]/60 border border-[#E2E8F0] dark:border-[#1E2E42]">
-              <label className="flex items-start gap-3 cursor-pointer text-xs">
-                <input
-                  type="checkbox"
-                  checked={confirmedCheckbox}
-                  onChange={(e) => setConfirmedCheckbox(e.target.checked)}
-                  disabled={cancelling || !estimate.isCancellable}
-                  className="mt-0.5 w-4 h-4 rounded text-orange focus:ring-orange focus:ring-offset-0 cursor-pointer"
-                />
-                <span className="text-slate-600 dark:text-slate-300 leading-snug">
-                  I understand that confirming cancellation is irreversible. The assigned chauffeur will be released and any eligible refund will be credited according to policy.
-                </span>
-              </label>
+              <textarea
+                value={reason}
+                onChange={(e) => setReason(e.target.value.slice(0, 500))}
+                placeholder="Please tell us why you want to cancel this booking (mandatory)..."
+                rows={4}
+                disabled={submitting}
+                className="w-full p-3 rounded-xl border border-[#CBD5E1] dark:border-[#334155] bg-[#F5F7FA] dark:bg-[#152436] text-charcoal dark:text-white text-xs placeholder:text-slate-400 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 focus:outline-none transition-all resize-none"
+              />
             </div>
 
             {/* Error Banner */}
@@ -422,26 +295,26 @@ export default function CancelBookingModal({
             <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
               <button
                 type="button"
-                disabled={cancelling}
+                disabled={submitting}
                 onClick={handleClose}
                 className="w-full sm:flex-1 py-3 px-4 rounded-xl border border-[#CBD5E1] dark:border-[#334155] hover:bg-slate-100 dark:hover:bg-slate-800 text-charcoal dark:text-white font-bold text-xs transition-colors cursor-pointer disabled:opacity-50"
               >
-                Keep Booking
+                Go Back
               </button>
 
               <button
                 type="button"
-                disabled={!isFormValid || cancelling}
-                onClick={handleConfirmCancel}
-                className="w-full sm:flex-1 py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition-all shadow-md shadow-rose-600/25 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                disabled={!isFormValid || submitting}
+                onClick={handleSubmitRequest}
+                className="w-full sm:flex-1 py-3 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs transition-all shadow-md shadow-amber-600/25 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
-                {cancelling ? (
+                {submitting ? (
                   <>
                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Processing Cancellation...</span>
+                    <span>Submitting Request...</span>
                   </>
                 ) : (
-                  <span>Confirm Cancellation</span>
+                  <span>Submit Cancellation Request</span>
                 )}
               </button>
             </div>

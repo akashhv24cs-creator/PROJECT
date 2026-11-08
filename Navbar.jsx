@@ -12,6 +12,7 @@ export default function Navbar() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [unreadNotifsCount, setUnreadNotifsCount] = useState(0);
   const settingsRef = useRef(null);
+  const mobileSettingsRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, userProfile, currentUser, logout } = useAuth();
@@ -23,10 +24,12 @@ export default function Navbar() {
     setMenuOpen(false);
   }, [location.pathname]);
 
-  // Outside click listener for Settings popup
+  // Outside click listener for Settings popup (desktop & mobile)
   useEffect(() => {
     const handleClickOutside = (e) => {
-      if (settingsRef.current && !settingsRef.current.contains(e.target)) {
+      const inDesktop = settingsRef.current && settingsRef.current.contains(e.target);
+      const inMobile = mobileSettingsRef.current && mobileSettingsRef.current.contains(e.target);
+      if (!inDesktop && !inMobile) {
         setSettingsOpen(false);
       }
     };
@@ -142,9 +145,9 @@ export default function Navbar() {
           <nav className="hidden lg:flex items-center gap-7">
             <Link
               to="/"
-              className={`relative py-1.5 text-xs font-semibold tracking-wide transition-colors duration-150 ${
+              className={`relative py-1.5 text-sm font-medium tracking-normal transition-colors duration-150 ${
                 isHome
-                  ? "text-orange"
+                  ? "text-orange font-semibold"
                   : "text-slate-600 dark:text-slate-300 hover:text-charcoal dark:hover:text-white"
               }`}
             >
@@ -159,9 +162,9 @@ export default function Navbar() {
 
             <Link
               to="/destinations"
-              className={`relative py-1.5 text-xs font-semibold tracking-wide transition-colors duration-150 ${
+              className={`relative py-1.5 text-sm font-medium tracking-normal transition-colors duration-150 ${
                 location.pathname.startsWith("/destination")
-                  ? "text-orange"
+                  ? "text-orange font-semibold"
                   : "text-slate-600 dark:text-slate-300 hover:text-charcoal dark:hover:text-white"
               }`}
             >
@@ -176,9 +179,9 @@ export default function Navbar() {
 
             <Link
               to="/fleets"
-              className={`relative py-1.5 text-xs font-semibold tracking-wide transition-colors duration-150 ${
+              className={`relative py-1.5 text-sm font-medium tracking-normal transition-colors duration-150 ${
                 location.pathname === "/fleets" || location.pathname === "/book"
-                  ? "text-orange"
+                  ? "text-orange font-semibold"
                   : "text-slate-600 dark:text-slate-300 hover:text-charcoal dark:hover:text-white"
               }`}
             >
@@ -193,9 +196,9 @@ export default function Navbar() {
 
             <Link
               to={isAuthenticated ? "/bookings" : "/login?redirect=/bookings"}
-              className={`relative py-1.5 text-xs font-semibold tracking-wide transition-colors duration-150 ${
+              className={`relative py-1.5 text-sm font-medium tracking-normal transition-colors duration-150 ${
                 isBookings
-                  ? "text-orange"
+                  ? "text-orange font-semibold"
                   : "text-slate-600 dark:text-slate-300 hover:text-charcoal dark:hover:text-white"
               }`}
             >
@@ -469,8 +472,8 @@ export default function Navbar() {
 
           {/* Mobile Right Controls: Settings Cog & Hamburger Menu */}
           <div className="flex items-center gap-2 lg:hidden">
-            {/* Mobile Settings Button */}
-            <div className="relative">
+            {/* Mobile Settings Button & Popup Container */}
+            <div className="relative" ref={mobileSettingsRef}>
               <button
                 type="button"
                 onClick={() => setSettingsOpen((prev) => !prev)}
@@ -515,31 +518,61 @@ export default function Navbar() {
                       </span>
                       <button
                         onClick={() => setSettingsOpen(false)}
-                        className="p-1 rounded text-slate-400"
+                        className="p-1 rounded text-slate-400 hover:text-charcoal dark:hover:text-white transition-colors cursor-pointer"
+                        aria-label="Close preferences"
                       >
-                        ✕
+                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
                       </button>
                     </div>
                     <div className="space-y-1.5">
                       <div
-                        onClick={toggleTheme}
-                        className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleTheme();
+                        }}
+                        className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-[#152436] transition-colors cursor-pointer group"
                       >
-                        <span className="text-xs font-semibold text-charcoal dark:text-white">
-                          {isDark ? "Dark Theme" : "Light Theme"}
-                        </span>
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#1E2E42] flex items-center justify-center text-slate-700 dark:text-slate-300 group-hover:text-orange transition-colors">
+                            {isDark ? (
+                              <svg className="w-3.5 h-3.5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <circle cx="12" cy="12" r="4" fill="currentColor" />
+                                <line x1="12" y1="2" x2="12" y2="4" />
+                                <line x1="12" y1="20" x2="12" y2="22" />
+                                <line x1="4.93" y1="4.93" x2="6.34" y2="6.34" />
+                                <line x1="17.66" y1="17.66" x2="19.07" y2="19.07" />
+                                <line x1="2" y1="12" x2="4" y2="12" />
+                                <line x1="20" y1="12" x2="22" y2="12" />
+                              </svg>
+                            ) : (
+                              <svg className="w-3.5 h-3.5 text-slate-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="currentColor" fillOpacity="0.2" />
+                              </svg>
+                            )}
+                          </div>
+                          <div>
+                            <p className="text-xs font-semibold text-charcoal dark:text-white">
+                              {isDark ? "Dark Mode" : "Light Mode"}
+                            </p>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                              {isDark ? "Sleek night theme" : "Crisp daylight theme"}
+                            </p>
+                          </div>
+                        </div>
                         <div
-                          className={`w-9 h-5 rounded-full p-0.5 flex items-center ${
-                            isDark ? "bg-orange justify-end" : "bg-slate-300 justify-start"
+                          className={`w-9 h-5 rounded-full p-0.5 flex items-center transition-colors duration-200 ${
+                            isDark ? "bg-orange justify-end" : "bg-slate-300 dark:bg-slate-700 justify-start"
                           }`}
                         >
-                          <div className="w-3.5 h-3.5 rounded-full bg-white" />
+                          <div className="w-3.5 h-3.5 rounded-full bg-white shadow-xs" />
                         </div>
                       </div>
                       <Link
                         to="/notifications"
                         onClick={() => setSettingsOpen(false)}
-                        className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5"
+                        className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-[#152436] transition-colors"
                       >
                         <span className="text-xs font-semibold text-charcoal dark:text-white">
                           Notifications
@@ -551,6 +584,37 @@ export default function Navbar() {
                         )}
                       </Link>
                     </div>
+
+                    {/* Account Links & Sign Out for Authenticated Users */}
+                    {isAuthenticated && (
+                      <div className="mt-2.5 pt-2.5 border-t border-[#E2E8F0] dark:border-[#1E2E42] space-y-1">
+                        <Link
+                          to="/profile"
+                          onClick={() => setSettingsOpen(false)}
+                          className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-[#152436] transition-colors"
+                        >
+                          <span className="text-xs font-semibold text-charcoal dark:text-white">
+                            Account Profile
+                          </span>
+                          <span className="text-[10px] text-slate-400">Manage →</span>
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSettingsOpen(false);
+                            if (typeof logout === "function") logout();
+                          }}
+                          className="w-full flex items-center justify-between p-2 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors font-bold text-xs cursor-pointer"
+                        >
+                          <span>Sign Out</span>
+                          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                            <polyline points="16 17 21 12 16 7" />
+                            <line x1="21" y1="12" x2="9" y2="12" />
+                          </svg>
+                        </button>
+                      </div>
+                    )}
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -605,13 +669,26 @@ export default function Navbar() {
                       {userProfile?.phone || currentUser?.phoneNumber || ""}
                     </p>
                   </div>
-                  <Link
-                    to="/profile"
-                    onClick={() => setMenuOpen(false)}
-                    className="text-xs text-orange font-semibold px-2.5 py-1 rounded-lg bg-orange/10 border border-orange/20"
-                  >
-                    Profile
-                  </Link>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Link
+                      to="/profile"
+                      onClick={() => setMenuOpen(false)}
+                      className="text-xs text-orange font-semibold px-2.5 py-1 rounded-lg bg-orange/10 border border-orange/20 hover:bg-orange hover:text-white transition-all"
+                    >
+                      Profile
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        if (typeof logout === "function") logout();
+                      }}
+                      className="text-xs text-rose-600 dark:text-rose-400 font-bold px-2 py-1 rounded-lg bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500 hover:text-white transition-all cursor-pointer"
+                      title="Sign Out"
+                    >
+                      Sign Out
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <Link
@@ -701,7 +778,55 @@ export default function Navbar() {
                 Contact
               </a>
 
-              <div className="pt-3">
+              {/* Mobile Drawer Theme Switcher */}
+              <div
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleTheme();
+                }}
+                className="flex items-center justify-between py-2.5 px-2 text-sm font-semibold border-b border-[#E2E8F0]/60 dark:border-white/5 cursor-pointer group"
+                role="button"
+                tabIndex={0}
+                aria-label={`Switch to ${isDark ? "Light" : "Dark"} Mode`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#1E2E42] flex items-center justify-center text-slate-700 dark:text-slate-300 group-hover:text-orange transition-colors">
+                    {isDark ? (
+                      <svg className="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <circle cx="12" cy="12" r="4" fill="currentColor" />
+                        <line x1="12" y1="2" x2="12" y2="4" />
+                        <line x1="12" y1="20" x2="12" y2="22" />
+                        <line x1="4.93" y1="4.93" x2="6.34" y2="6.34" />
+                        <line x1="17.66" y1="17.66" x2="19.07" y2="19.07" />
+                        <line x1="2" y1="12" x2="4" y2="12" />
+                        <line x1="20" y1="12" x2="22" y2="12" />
+                      </svg>
+                    ) : (
+                      <svg className="w-4 h-4 text-slate-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="currentColor" fillOpacity="0.2" />
+                      </svg>
+                    )}
+                  </div>
+                  <div>
+                    <span className="text-slate-700 dark:text-slate-200">
+                      {isDark ? "Dark Theme" : "Light Theme"}
+                    </span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block -mt-0.5">
+                      {isDark ? "Sleek night theme" : "Crisp daylight theme"}
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  className={`w-10 h-5 rounded-full p-0.5 flex items-center transition-colors duration-200 ${
+                    isDark ? "bg-orange justify-end" : "bg-slate-300 dark:bg-slate-700 justify-start"
+                  }`}
+                >
+                  <div className="w-4 h-4 rounded-full bg-white shadow-xs" />
+                </div>
+              </div>
+
+              <div className="pt-3 space-y-2">
                 <Link
                   to="/book"
                   onClick={() => setMenuOpen(false)}
@@ -709,6 +834,24 @@ export default function Navbar() {
                 >
                   Book Your Trip
                 </Link>
+
+                {isAuthenticated && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      if (typeof logout === "function") logout();
+                    }}
+                    className="w-full py-2.5 px-4 rounded-xl border border-rose-500/25 bg-rose-500/5 hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all"
+                  >
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                      <polyline points="16 17 21 12 16 7" />
+                      <line x1="21" y1="12" x2="9" y2="12" />
+                    </svg>
+                    <span>Sign Out of Account</span>
+                  </button>
+                )}
               </div>
             </div>
           </motion.div>

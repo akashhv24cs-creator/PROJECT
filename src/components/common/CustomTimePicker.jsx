@@ -207,20 +207,12 @@ export default function CustomTimePicker({
           type="button"
           id={id}
           onClick={() => setIsOpen((prev) => !prev)}
-          className={`w-full bg-[#F5F7FA] dark:bg-[#0A1420] border rounded-xl pl-10 pr-4 py-3.5 text-left text-xs sm:text-sm font-medium transition-all duration-150 flex items-center justify-between cursor-pointer select-none relative ${
+          className={`w-full bg-[#F5F7FA] dark:bg-[#0A1420] border rounded-xl px-4 py-3.5 text-left text-xs sm:text-sm font-medium transition-all duration-150 flex items-center justify-between cursor-pointer select-none relative ${
             isOpen
               ? "border-orange ring-2 ring-orange/20 shadow-lg bg-white dark:bg-[#0E1A29]"
               : "border-slate-200 dark:border-slate-800/80 hover:border-orange/50"
           }`}
         >
-          {/* Left Orange Clock Icon */}
-          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-orange">
-            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="12" r="10" />
-              <polyline points="12 6 12 12 16 14" />
-            </svg>
-          </div>
-
           <span className={value ? "text-charcoal dark:text-white font-semibold" : "text-slate-400 dark:text-slate-500"}>
             {value ? formatDisplay(value) : placeholder}
           </span>

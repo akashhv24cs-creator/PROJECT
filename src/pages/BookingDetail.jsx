@@ -162,13 +162,29 @@ export default function BookingDetailPage() {
     window.print();
   };
 
-  // Cancellation Success Handler
+  // Cancellation Request Success Handler
   const handleCancelSuccess = (res) => {
     setActionAlert({
       type: "success",
-      message: res.message || "Your booking has been cancelled successfully.",
-      refundAmount: res.refundAmount,
+      message:
+        res.message ||
+        "Your cancellation request has been submitted successfully. Our team will review your request.",
     });
+    setBooking((prev) =>
+      prev
+        ? {
+            ...prev,
+            status: "cancellation_requested",
+            bookingStatus: "cancellation_requested",
+            cancellationReason: res.cancellationReason || "Change in travel plans",
+            cancellation: {
+              status: "pending",
+              reason: res.cancellationReason || "Change in travel plans",
+              requestedAt: new Date().toISOString(),
+            },
+          }
+        : prev
+    );
   };
 
   const bookingCode = booking?.bookingId || booking?.id || activeBookingId;
@@ -347,13 +363,86 @@ export default function BookingDetailPage() {
             {/* LEFT COLUMN: 65-70% (Cols 1-8) */}
             <div className="lg:col-span-8 space-y-6 sm:space-y-8">
               
+              {/* Cancellation Requested Alert Banner */}
+              {(booking.status?.toLowerCase() === "cancellation_requested" || booking.cancellation?.status === "pending") && (
+                <div className="rounded-3xl border border-amber-500/30 bg-amber-500/[0.04] dark:bg-amber-500/[0.08] p-5 sm:p-6 space-y-4 shadow-sm">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-amber-500/20">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-sm">
+                        <svg className="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+                          <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                        </svg>
+                      </div>
+                      <div>
+                        <h3 className="font-extrabold text-base text-charcoal dark:text-white">
+                          Cancellation Request Awaiting Approval
+                        </h3>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {booking.cancellation?.requestedAt ? `Submitted on ${new Date(booking.cancellation.requestedAt).toLocaleString("en-IN")}` : "Review pending"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span className="px-3 py-1 rounded-full text-xs font-extrabold uppercase bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 self-start sm:self-auto">
+                      AWAITING ADMIN APPROVAL
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Your cancellation request has been submitted successfully and is currently being reviewed by our admin dispatch team. You will be notified once a decision has been made.
+                  </p>
+
+                  {(booking.cancellation?.reason || booking.cancellationReason) && (
+                    <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] space-y-1 text-xs">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Submitted Cancellation Reason</span>
+                      <p className="font-medium text-charcoal dark:text-white">
+                        {booking.cancellation?.reason || booking.cancellationReason}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Cancellation Rejected Notice */}
+              {booking.cancellation?.status === "rejected" && (
+                <div className="rounded-3xl border border-rose-500/30 bg-rose-500/[0.04] dark:bg-rose-500/[0.08] p-5 sm:p-6 space-y-3 shadow-sm">
+                  <div className="flex items-center gap-2.5 pb-2 border-b border-rose-500/20">
+                    <div className="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold text-sm">
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </div>
+                    <div>
+                      <h3 className="font-extrabold text-base text-charcoal dark:text-white">
+                        Cancellation Request Rejected
+                      </h3>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        This booking remains active in its original confirmed status.
+                      </p>
+                    </div>
+                  </div>
+
+                  {booking.cancellation?.adminRemarks && (
+                    <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] space-y-1 text-xs">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Admin Remarks</span>
+                      <p className="font-medium text-charcoal dark:text-white">
+                        {booking.cancellation.adminRemarks}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Cancellation Status & Settlement Banner */}
               {booking.status?.toLowerCase() === "cancelled" && (
                 <div className="rounded-3xl border border-rose-500/30 bg-rose-500/[0.04] dark:bg-rose-500/[0.08] p-5 sm:p-6 space-y-4 shadow-sm">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-rose-500/20">
                     <div className="flex items-center gap-2.5">
                       <div className="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold text-sm">
-                        ✕
+                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                          <line x1="18" y1="6" x2="6" y2="18" />
+                          <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
                       </div>
                       <div>
                         <h3 className="font-extrabold text-base text-charcoal dark:text-white">

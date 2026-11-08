@@ -14,7 +14,7 @@ export interface PageSEOOptions {
   twitterImage?: string;
 }
 
-const DEFAULT_TITLE = "Zenera Trips — Chalo Kahi Bhi.";
+const DEFAULT_TITLE = "Zenera Trips - Discover Destinations and Book Outstation trips";
 const DEFAULT_DESCRIPTION =
   "Book Tempo Travellers, Buses, SUVs & Sedans for outstation trips from Bangalore. Live GPS tracking, verified drivers, and secure payments.";
 const DEFAULT_CANONICAL = "https://zenera-trips.web.app/";

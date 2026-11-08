@@ -27,7 +27,7 @@ const POPULAR_PICKUPS = [
  * 1. Pickup Origin with inline editing and presets (First Row)
  * 2. Primary Destination searchable dropdown (First Row)
  * 3. Select Your Fleet dropdown with thumbnails and per-km pricing (First Row)
- * 4. Travel Schedule (Start Date, End Date, Pickup Time) & Trip Information (Second Row)
+ * 4. Travel Schedule (Start Date, End Date, Pickup Time) (Second Row)
  * 5. Drag & Drop Stop Zone with clickable Destination Sightseeing Stops Panel (Third Row)
  * 6. Quick Action buttons (+ Add Major City, + Add Stop)
  * 7. Destination Spotlight Summary card
@@ -444,7 +444,7 @@ export default function FleetJourneyBuilder({
                     }}
                     className="text-[11px] font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                   >
-                    ✕ Cancel
+                    Cancel
                   </button>
                 </div>
 
@@ -658,14 +658,16 @@ export default function FleetJourneyBuilder({
                       onClick={() => setDestSearchQuery("")}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-charcoal dark:hover:text-white text-xs cursor-pointer"
                     >
-                      ✕
+                      <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
                     </button>
                   )}
                 </div>
 
                 {destError && (
                   <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 px-1">
-                    ⚠️ {destError}
+                    {destError}
                   </p>
                 )}
 
@@ -776,7 +778,7 @@ export default function FleetJourneyBuilder({
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                   />
                 ) : (
-                  <span className="text-base">🚗</span>
+                  <div className="w-full h-full bg-slate-200 dark:bg-slate-700" />
                 )}
               </div>
 
@@ -937,9 +939,9 @@ export default function FleetJourneyBuilder({
       </div>
 
       {/* ========================================================
-          3. SECOND ROW: [ START DATE ] [ END DATE ] [ PICKUP TIME ] [ TRIP INFORMATION ]
+          3. SECOND ROW: [ START DATE ] [ END DATE ] [ PICKUP TIME ]
          ======================================================== */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
 
         {/* Start Date */}
         <div>
@@ -984,32 +986,6 @@ export default function FleetJourneyBuilder({
           />
         </div>
 
-        {/* Trip Information Area */}
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
-            Trip Information
-          </label>
-          <div className="p-2.5 rounded-2xl bg-[#F5F7FA] dark:bg-[#152436] border border-[#E2E8F0] dark:border-[#1E2E42] flex items-center justify-between min-h-[46px] shadow-xs">
-            {destination ? (
-              <div className="flex items-center justify-between w-full gap-2">
-                <div className="flex items-center gap-1.5 text-xs text-charcoal dark:text-white font-semibold">
-                  <span className="text-orange font-bold">⏱</span>
-                  <span>{destination.duration || "Outstation Trip"}</span>
-                </div>
-                <div className="h-4 w-px bg-slate-200 dark:bg-slate-700" />
-                <div className="flex items-center gap-1.5 text-xs text-charcoal dark:text-white font-semibold">
-                  <span className="text-orange font-bold">📍</span>
-                  <span>{destination.distance || "Direct Corridor"}</span>
-                </div>
-              </div>
-            ) : (
-              <span className="text-xs text-slate-400 font-medium italic">
-                Select destination to view info
-              </span>
-            )}
-          </div>
-        </div>
-
       </div>
 
       {/* ========================================================
@@ -1028,18 +1004,20 @@ export default function FleetJourneyBuilder({
           }`}
         >
           <div className="flex items-center gap-3">
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-base transition-colors shrink-0 ${
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors shrink-0 ${
               isSightseeingPanelOpen || isDragOverZone
                 ? "bg-orange text-white shadow-sm"
                 : "bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 group-hover:bg-orange group-hover:text-white"
             }`}>
-              📍
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
             </div>
             <div>
               <p className="font-heading font-bold text-xs sm:text-sm text-charcoal dark:text-white group-hover:text-orange transition-colors">
                 {isDragOverZone
                   ? "Drop stop here to add to your journey!"
-                  : "Drag & drop any nearby stop here"}
+                  : "Click or drop any nearby stop here"}
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 {isSightseeingPanelOpen
@@ -1096,7 +1074,7 @@ export default function FleetJourneyBuilder({
                   onClick={() => setIsSightseeingPanelOpen(false)}
                   className="self-end sm:self-center px-2.5 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-charcoal dark:hover:text-white cursor-pointer bg-white/60 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700"
                 >
-                  ✕ Close
+                  Close
                 </button>
               </div>
 
@@ -1126,7 +1104,9 @@ export default function FleetJourneyBuilder({
                       onClick={() => setStopSearchQuery("")}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-charcoal dark:hover:text-white text-xs cursor-pointer"
                     >
-                      ✕
+                      <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
                     </button>
                   )}
                 </div>
@@ -1181,7 +1161,7 @@ export default function FleetJourneyBuilder({
 
                             {stop.distance && (
                               <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-white font-mono text-[9px] font-semibold">
-                                📍 {stop.distance}
+                                {stop.distance}
                               </span>
                             )}
 
@@ -1322,11 +1302,11 @@ export default function FleetJourneyBuilder({
 
           <div className="flex items-center gap-2.5 text-xs font-semibold shrink-0">
             <div className="px-3 py-1.5 rounded-xl bg-[#F5F7FA] dark:bg-[#152436] border border-[#E2E8F0] dark:border-[#1E2E42] text-charcoal dark:text-white flex items-center gap-1.5">
-              <span className="text-orange font-bold">⏱</span>
+              <span className="text-slate-400 font-medium">Duration:</span>
               <span>{destination.duration || "Trip Duration"}</span>
             </div>
             <div className="px-3 py-1.5 rounded-xl bg-[#F5F7FA] dark:bg-[#152436] border border-[#E2E8F0] dark:border-[#1E2E42] text-charcoal dark:text-white flex items-center gap-1.5">
-              <span className="text-orange font-bold">📍</span>
+              <span className="text-slate-400 font-medium">Distance:</span>
               <span>{destination.distance || "Distance"}</span>
             </div>
           </div>
@@ -1505,16 +1485,22 @@ export default function FleetJourneyBuilder({
                         <button
                           type="button"
                           onClick={() => handleSaveStopName(stop.id)}
-                          className="px-2 py-1 rounded-lg bg-orange text-white font-bold text-xs cursor-pointer"
+                          className="px-2 py-1 rounded-lg bg-orange text-white font-bold text-xs cursor-pointer flex items-center justify-center"
+                          title="Save"
                         >
-                          ✓
+                          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                          </svg>
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingStopId(null)}
-                          className="px-2 py-1 rounded-lg bg-slate-200 dark:bg-[#0E1A29] text-slate-500 text-xs cursor-pointer"
+                          className="px-2 py-1 rounded-lg bg-slate-200 dark:bg-[#0E1A29] text-slate-500 text-xs cursor-pointer flex items-center justify-center"
+                          title="Cancel"
                         >
-                          ✕
+                          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                          </svg>
                         </button>
                       </div>
                     ) : (
@@ -1557,7 +1543,9 @@ export default function FleetJourneyBuilder({
                           className="w-6 h-6 rounded-lg bg-slate-200/70 dark:bg-[#0E1A29] text-slate-500 hover:text-orange flex items-center justify-center text-[10px] sm:text-xs transition-colors cursor-pointer"
                           title="Rename Stop"
                         >
-                          ✎
+                          <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                          </svg>
                         </button>
 
                         {idx > 0 && (
@@ -1660,10 +1648,12 @@ export default function FleetJourneyBuilder({
                 <button
                   type="button"
                   onClick={() => setIsPrimaryModalOpen(false)}
-                  className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#152436] text-slate-400 hover:text-charcoal dark:hover:text-white flex items-center justify-center font-bold text-sm cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#152436] text-slate-400 hover:text-charcoal dark:hover:text-white flex items-center justify-center cursor-pointer"
                   title="Close"
                 >
-                  ✕
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
                 </button>
               </div>
 

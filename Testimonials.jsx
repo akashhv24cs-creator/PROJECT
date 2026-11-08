@@ -34,10 +34,13 @@ export default function Testimonials() {
           viewport={{ once: true, margin: "-40px" }}
           variants={fadeUp}
         >
-          <h2 className="font-extrabold text-3xl sm:text-4xl lg:text-5xl text-charcoal dark:text-white tracking-tight">
-            Loved by Travelers & Groups
+          <span className="text-xs font-semibold tracking-wider uppercase text-orange mb-2 block">
+            Traveler Reviews
+          </span>
+          <h2 className="font-heading font-bold text-2xl sm:text-3xl lg:text-4xl text-charcoal dark:text-white tracking-tight">
+            Loved by Travelers & Families
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-2">
+          <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 mt-2 leading-relaxed font-normal">
             Real experiences from families, corporate teams, and weekend explorers who travel with Zenera.
           </p>
         </motion.div>
@@ -48,7 +51,7 @@ export default function Testimonials() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: "-40px" }}
           transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-          className="mb-10 bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] rounded-3xl overflow-hidden shadow-sm hover:shadow-lg shadow-slate-900/5 dark:shadow-2xl grid grid-cols-1 lg:grid-cols-12 items-stretch"
+          className="mb-10 bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] rounded-2xl overflow-hidden shadow-sm hover:shadow-md grid grid-cols-1 lg:grid-cols-12 items-stretch"
         >
           {/* Scenic Travel Photography Beside Testimonial */}
           <div className="lg:col-span-5 relative min-h-[240px] sm:min-h-[300px] overflow-hidden bg-slate-100 dark:bg-[#152436]">
@@ -60,42 +63,42 @@ export default function Testimonials() {
             />
             <div className="absolute inset-0 bg-gradient-to-t lg:bg-gradient-to-r from-black/60 via-transparent to-transparent opacity-70" />
             <div className="absolute bottom-4 left-4 right-4 text-white">
-              <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-black/40 backdrop-blur-md border border-white/20">
+              <span className="text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-md bg-black/50 backdrop-blur-md border border-white/20">
                 Bangalore → Coorg Family Getaway
               </span>
             </div>
           </div>
 
           {/* Testimonial Quote & Info */}
-          <div className="lg:col-span-7 p-6 sm:p-10 lg:p-12 flex flex-col justify-between">
+          <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
             <div>
               {/* Star Rating */}
               <div className="flex items-center gap-1 mb-4">
                 {Array.from({ length: 5 }).map((_, i) => (
-                  <svg key={i} className="w-5 h-5 text-amber-400" viewBox="0 0 20 20" fill="currentColor">
+                  <svg key={i} className="w-4 h-4 text-amber-400" viewBox="0 0 20 20" fill="currentColor">
                     <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
                   </svg>
                 ))}
-                <span className="text-xs font-bold text-slate-500 dark:text-slate-400 ml-2">5.0 / 5.0 Rating</span>
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 ml-2">5.0 Rating</span>
               </div>
 
-              <blockquote className="text-lg sm:text-xl lg:text-2xl font-bold text-charcoal dark:text-white leading-snug mb-6">
+              <blockquote className="text-base sm:text-lg lg:text-xl font-medium text-charcoal dark:text-white leading-relaxed mb-6">
                 "Zenera Trips made our family vacation truly memorable. Excellent service, comfortable rides, and always on time!"
               </blockquote>
             </div>
 
             <div className="pt-4 border-t border-[#E2E8F0] dark:border-[#1E2E42] flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-xl bg-orange/20 text-orange flex items-center justify-center font-bold text-sm">
+                <div className="w-10 h-10 rounded-xl bg-orange/15 text-orange flex items-center justify-center font-bold text-xs">
                   AR
                 </div>
                 <div>
-                  <div className="font-bold text-sm sm:text-base text-charcoal dark:text-white">Arjun R.</div>
+                  <div className="font-semibold text-sm text-charcoal dark:text-white">Arjun R.</div>
                   <div className="text-xs text-slate-500 dark:text-slate-400">Bangalore · Verified Family Traveler</div>
                 </div>
               </div>
 
-              <span className="hidden sm:inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/10">
+              <span className="hidden sm:inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium px-2 py-0.5 rounded-md bg-emerald-500/10">
                 Verified Journey
               </span>
             </div>

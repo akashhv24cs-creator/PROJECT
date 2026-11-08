@@ -28,6 +28,20 @@ export interface FleetVehicle {
   icon?: string;
 }
 
+export const BASELINE_FLEET_VEHICLES: FleetVehicle[] = [
+  { id: "Sedan", name: "Sedan", vehicleType: "Sedan", pricePerKm: 17, backendRatePerKm: 17, dailyAllowance: 500, minKmPerDay: 300, baseRate: 5100, seats: "4 seats", category: "sedan", available: true, tag: "Best Value", description: "Comfortable Dzire or Etios with dedicated highway chauffeur.", icon: "Car" },
+  { id: "Ertiga", name: "Ertiga", vehicleType: "Ertiga", pricePerKm: 18, backendRatePerKm: 18, dailyAllowance: 500, minKmPerDay: 300, baseRate: 5400, seats: "6–7 seats", category: "suv", available: true, tag: null, description: "Spacious and economical 6-seater for family weekend getaways.", icon: "Car" },
+  { id: "Innova Crysta", name: "Innova Crysta", vehicleType: "Innova Crysta", pricePerKm: 19, backendRatePerKm: 19, dailyAllowance: 500, minKmPerDay: 300, baseRate: 5700, seats: "7 seats", category: "suv", available: true, tag: "Premium", description: "King of outstation road trips with executive captain chairs.", icon: "Car" },
+  { id: "SUV", name: "SUV", vehicleType: "SUV", pricePerKm: 20, backendRatePerKm: 20, dailyAllowance: 500, minKmPerDay: 300, baseRate: 6000, seats: "6–7 seats", category: "suv", available: true, tag: null, description: "Rugged and capable 7-seater SUV for hills and plantations.", icon: "Car" },
+  { id: "Toyota", name: "Toyota", vehicleType: "Toyota", pricePerKm: 21, backendRatePerKm: 21, dailyAllowance: 500, minKmPerDay: 300, baseRate: 6300, seats: "7 seats", category: "suv", available: true, tag: null, description: "Ultra-reliable Toyota multi-utility vehicle for long distances.", icon: "Car" },
+  { id: "Honda", name: "Honda", vehicleType: "Honda", pricePerKm: 23, backendRatePerKm: 23, dailyAllowance: 500, minKmPerDay: 300, baseRate: 6900, seats: "4–5 seats", category: "sedan", available: true, tag: null, description: "Premium executive sedan with extra legroom and boot space.", icon: "Car" },
+  { id: "TT", name: "TT", vehicleType: "TT", pricePerKm: 27, backendRatePerKm: 27, dailyAllowance: 500, minKmPerDay: 300, baseRate: 8100, seats: "12–17 seats", category: "tempo", available: true, tag: "Most Popular", description: "Spacious Force Tempo Traveller with reclining pushback seats.", icon: "Truck" },
+  { id: "Mini Bus", name: "Mini Bus", vehicleType: "Mini Bus", pricePerKm: 29, backendRatePerKm: 29, dailyAllowance: 500, minKmPerDay: 300, baseRate: 8700, seats: "20–35 seats", category: "bus", available: true, tag: null, description: "Comfortable air-conditioned mini bus for corporate outings.", icon: "Bus" },
+  { id: "Bus", name: "Bus", vehicleType: "Bus", pricePerKm: 33, backendRatePerKm: 33, dailyAllowance: 500, minKmPerDay: 300, baseRate: 9900, seats: "40+ seats", category: "bus", available: true, tag: null, description: "Full-size luxury air-suspended coach for large gatherings.", icon: "Bus" },
+  { id: "Hatchback", name: "Hatchback", vehicleType: "Hatchback", pricePerKm: 14, backendRatePerKm: 14, dailyAllowance: 500, minKmPerDay: 300, baseRate: 4200, seats: "4 seats", category: "hatchback", available: true, tag: null, description: "Compact economical hatchback for quick outstation commutes.", icon: "Car" },
+  { id: "Innova", name: "Innova", vehicleType: "Innova", pricePerKm: 17, backendRatePerKm: 17, dailyAllowance: 500, minKmPerDay: 300, baseRate: 5100, seats: "7 seats", category: "suv", available: true, tag: null, description: "Classic reliable Innova with superior suspension comfort.", icon: "Car" },
+];
+
 export interface FareCalculationParams {
   vehicle: FleetVehicle | string | any;
   origin?: string | any;
@@ -303,12 +317,14 @@ export async function fetchFleetPricing(forceRefresh = false): Promise<FleetVehi
     console.warn("SAFE DIAGNOSTIC LOG — Callable getFleetPricing fallback error:", callableErr);
   }
 
-  // If in-memory cache existed from prior fetch, return it
+  // If in-memory cache existed from prior fetch, return it; otherwise return baseline fleet catalog
   if (inMemoryFleetCache && inMemoryFleetCache.length > 0) {
     return inMemoryFleetCache;
   }
 
-  throw new Error("Unable to load fleet information. Please try again.");
+  inMemoryFleetCache = BASELINE_FLEET_VEHICLES;
+  lastCacheTime = now;
+  return BASELINE_FLEET_VEHICLES;
 }
 
 /**
@@ -527,7 +543,7 @@ export function calculateAuthoritativeFare(params: FareCalculationParams, fleetL
     } else {
       orderedItinerary = [{
         id: "origin-pickup",
-        type: "pickup",
+        type: "origin",
         name: defaultOrigin,
         lat: 12.9716,
         lng: 77.5946,
@@ -622,7 +638,7 @@ export function calculateAuthoritativeFare(params: FareCalculationParams, fleetL
  * Custom React hook for dynamic fleet pricing with loading and error states.
  */
 export function useFleetPricing() {
-  const [fleets, setFleets] = useState<FleetVehicle[]>(() => inMemoryFleetCache || []);
+  const [fleets, setFleets] = useState<FleetVehicle[]>(() => inMemoryFleetCache || BASELINE_FLEET_VEHICLES);
   const [loading, setLoading] = useState<boolean>(() => !inMemoryFleetCache || inMemoryFleetCache.length === 0);
   const [error, setError] = useState<string | null>(null);
 
@@ -636,11 +652,12 @@ export function useFleetPricing() {
       if (data && data.length > 0) {
         setFleets(data);
       } else {
-        setError("No fleet options available.");
+        setFleets(BASELINE_FLEET_VEHICLES);
       }
     } catch (err: any) {
-      console.error("SAFE DIAGNOSTIC LOG — useFleetPricing error:", err);
-      setError("Unable to load fleet information. Please try again.");
+      console.warn("SAFE DIAGNOSTIC LOG — useFleetPricing notice:", err);
+      // Fallback to baseline fleet vehicles to ensure guest users never experience missing vehicle data
+      setFleets(BASELINE_FLEET_VEHICLES);
     } finally {
       setLoading(false);
     }

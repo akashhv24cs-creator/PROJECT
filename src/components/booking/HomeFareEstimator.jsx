@@ -190,22 +190,22 @@ export default function HomeFareEstimator() {
   const minDate = getTodayDate();
 
   return (
-    <div className="w-full bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] rounded-3xl p-6 sm:p-8 lg:p-10 shadow-xl shadow-slate-900/5 dark:shadow-2xl relative overflow-visible transition-all duration-200">
+    <div className="w-full bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] rounded-2xl p-6 sm:p-8 shadow-sm relative overflow-visible transition-all duration-200">
       
       {/* Widget Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 sm:mb-8 pb-5 border-b border-[#E2E8F0] dark:border-[#1E2E42]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 sm:mb-7 pb-5 border-b border-[#E2E8F0] dark:border-[#1E2E42]">
         <div>
-          <h2 className="font-extrabold text-xl sm:text-2xl text-charcoal dark:text-white tracking-tight">
+          <h2 className="font-heading font-bold text-xl sm:text-2xl text-charcoal dark:text-white tracking-tight">
             Book Your Journey
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Transparent pricing, sanitized fleet, and verified chauffeurs.
+            Transparent per-km pricing, sanitized fleet, and verified chauffeurs.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs font-medium">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
             <span>Instant Confirmation</span>
           </span>
         </div>
@@ -228,110 +228,124 @@ export default function HomeFareEstimator() {
       {/* Unified Form */}
       <form onSubmit={handleContinueBooking} className="space-y-6">
         
-        {/* Row 1: Choose Destination, Vehicle Selection, Start Time */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
+        {/* Main Grid: Left Section (Destination, Timings, Dates) + Right Section (Fleet Selection above Continue Booking) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           
-          {/* Destination (Interactive Maps / Curated Search) */}
-          <div className="md:col-span-5 lg:col-span-5 space-y-1.5">
-            <LocationSearchInput
-              id="destination-input"
-              label="Choose Destination"
-              value={destination}
-              onChange={setDestination}
-              isPickup={false}
-              placeholder="Search destination (e.g. Coorg, Ooty, Wayanad...)"
-              required
-            />
+          {/* Left Section (8 cols on lg): Row 1 Destination + Timings; Row 2 Start Date + End Date */}
+          <div className="lg:col-span-8 flex flex-col justify-between gap-4">
+            
+            {/* Row 1: Destination and after that Timings */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-end">
+              {/* Destination */}
+              <div className="sm:col-span-7 lg:col-span-8 space-y-1.5">
+                <LocationSearchInput
+                  id="destination-input"
+                  label="Choose Destination"
+                  value={destination}
+                  onChange={setDestination}
+                  isPickup={false}
+                  placeholder="Search destination (e.g. Coorg, Ooty, Wayanad...)"
+                  required
+                />
+              </div>
+
+              {/* Start Time (Timings) */}
+              <div className="sm:col-span-5 lg:col-span-4">
+                <CustomTimePicker
+                  id="home-start-time"
+                  label="Start Time"
+                  value={startTime}
+                  onChange={(val) => setStartTime(val)}
+                  placeholder="Select start time"
+                  placement="bottom"
+                  align="right"
+                  required
+                />
+              </div>
+            </div>
+
+            {/* Row 2: Below this row place Start and End Dates */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+              {/* Start Date */}
+              <div>
+                <CustomDatePicker
+                  id="home-start-date"
+                  label="Start Date"
+                  value={startDate}
+                  minDate={getTodayDate()}
+                  onChange={(val) => {
+                    setStartDate(val);
+                    if (endDate && val > endDate) {
+                      setEndDate(val);
+                    }
+                  }}
+                  placeholder="Select start date"
+                  placement="top"
+                  required
+                />
+              </div>
+
+              {/* End Date */}
+              <div>
+                <CustomDatePicker
+                  id="home-end-date"
+                  label="End Date"
+                  value={endDate}
+                  minDate={startDate || getTodayDate()}
+                  onChange={(val) => setEndDate(val)}
+                  placeholder="Select end date"
+                  placement="top"
+                  align="left"
+                  required
+                />
+              </div>
+            </div>
+
           </div>
 
-          {/* Vehicle Selection */}
-          <div className="md:col-span-4 lg:col-span-4">
-            <CustomFleetSelect
-              id="vehicle-type-select"
-              label="Vehicle Type"
-              fleets={fleets}
-              selectedVehicle={selectedVehicle}
-              onSelect={(v) => setSelectedVehicle(v)}
-              placement="bottom"
-              align="left"
-            />
+          {/* Right Section (4 cols on lg): Fleet Selection (in big size) above Continue Booking Button */}
+          <div className="lg:col-span-4 flex flex-col justify-between gap-3.5">
+            
+            {/* Fleet Selection in big size so user can clearly see fleet image */}
+            <div className="flex-1 flex flex-col justify-end">
+              <CustomFleetSelect
+                id="vehicle-type-select"
+                label="Vehicle Type"
+                fleets={fleets}
+                selectedVehicle={selectedVehicle}
+                onSelect={(v) => setSelectedVehicle(v)}
+                placement="bottom"
+                align="right"
+                size="large"
+              />
+            </div>
+
+            {/* Primary Action Button: Continue Booking */}
+            <div>
+              <button
+                type="submit"
+                disabled={isProcessing}
+                className="w-full py-3.5 px-6 rounded-xl bg-orange hover:bg-orangeLight text-white font-bold text-sm transition-all duration-200 shadow-lg shadow-orange/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {isProcessing ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Processing Booking...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Continue Booking</span>
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M5 12h14" />
+                      <path d="m12 5 7 7-7 7" />
+                    </svg>
+                  </>
+                )}
+              </button>
+            </div>
+
           </div>
 
-          {/* Start Time */}
-          <div className="md:col-span-3 lg:col-span-3">
-            <CustomTimePicker
-              id="home-start-time"
-              label="Start Time"
-              value={startTime}
-              onChange={(val) => setStartTime(val)}
-              placeholder="Select start time"
-              placement="bottom"
-              align="right"
-              required
-            />
-          </div>
-        </div>
-
-        {/* Row 2: Start Date, End Date, Continue Booking Button */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-12 gap-3.5 items-end">
-          
-          {/* Start Date */}
-          <div className="sm:col-span-1 lg:col-span-4">
-            <CustomDatePicker
-              id="home-start-date"
-              label="Start Date"
-              value={startDate}
-              minDate={getTodayDate()}
-              onChange={(val) => {
-                setStartDate(val);
-                if (endDate && val > endDate) {
-                  setEndDate(val);
-                }
-              }}
-              placeholder="Select start date"
-              placement="top"
-              required
-            />
-          </div>
-
-          {/* End Date */}
-          <div className="sm:col-span-1 lg:col-span-4">
-            <CustomDatePicker
-              id="home-end-date"
-              label="End Date"
-              value={endDate}
-              minDate={startDate || getTodayDate()}
-              onChange={(val) => setEndDate(val)}
-              placeholder="Select end date"
-              placement="top"
-              align="left"
-              required
-            />
-          </div>
-
-          {/* Primary Action Button: Continue Booking */}
-          <div className="sm:col-span-1 lg:col-span-4">
-            <button
-              type="submit"
-              disabled={isProcessing}
-              className="w-full py-3.5 px-6 rounded-xl bg-orange hover:bg-orangeLight text-white font-bold text-sm transition-all duration-200 shadow-lg shadow-orange/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-            >
-              {isProcessing ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Processing Booking...</span>
-                </>
-              ) : (
-                <>
-                  <span>Continue Booking</span>
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M5 12h14" />
-                    <path d="m12 5 7 7-7 7" />
-                  </svg>
-                </>
-              )}
-            </button>
-          </div>
         </div>
 
         {/* Validation or API Error Message */}
@@ -405,6 +419,9 @@ export default function HomeFareEstimator() {
                       (Includes {estimateData.kmIncluded} KM)
                     </span>
                   </div>
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
+                    * Indicative estimate based on minimum 1-day package. Select travel dates on next step for exact route pricing.
+                  </p>
                 </div>
 
                 <button

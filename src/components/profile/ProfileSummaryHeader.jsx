@@ -8,7 +8,7 @@ export default function ProfileSummaryHeader({
   stats,
   onAlert,
 }) {
-  const { uploadPhoto, removePhoto } = useAuth();
+  const { uploadPhoto, removePhoto, logout } = useAuth();
 
   const fileInputRef = useRef(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -241,7 +241,7 @@ export default function ProfileSummaryHeader({
               </span>
             </div>
 
-            {/* Email & Phone List */}
+            {/* Email & Phone List & Mobile Sign Out */}
             <div className="flex flex-wrap items-center gap-y-1 gap-x-4 text-xs text-slate-500 dark:text-slate-400">
               <div className="flex items-center gap-1.5 font-mono">
                 <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -258,6 +258,15 @@ export default function ProfileSummaryHeader({
                   <span className="truncate max-w-[200px]">{email}</span>
                 </div>
               )}
+
+              <button
+                type="button"
+                onClick={logout}
+                className="lg:hidden text-xs font-bold text-rose-500 hover:text-rose-600 transition-colors flex items-center gap-1 cursor-pointer"
+              >
+                <span>Sign Out</span>
+                <span aria-hidden="true">→</span>
+              </button>
             </div>
           </div>
 

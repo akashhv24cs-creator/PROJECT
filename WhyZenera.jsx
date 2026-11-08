@@ -75,15 +75,7 @@ const FEATURES = [
 ];
 
 export default function WhyZenera() {
-  const [activeIdx, setActiveIdx] = useState(0);
-
-  // 3-second infinite loop glow cycle
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setActiveIdx((prev) => (prev + 1) % FEATURES.length);
-    }, 3000);
-    return () => clearInterval(timer);
-  }, []);
+  const [hoveredIdx, setHoveredIdx] = useState(null);
 
   return (
     <section id="why" className="py-16 sm:py-24 bg-[#FFFBF7] dark:bg-[#07111F] border-b border-[#E2E8F0] dark:border-[#1E2E42] transition-colors duration-200">
@@ -97,16 +89,19 @@ export default function WhyZenera() {
           viewport={{ once: true, margin: "-40px" }}
           variants={fadeUp}
         >
-          <h2 className="font-heading font-extrabold text-3xl sm:text-4xl lg:text-5xl text-charcoal dark:text-white tracking-tight">
-            Why Zenera Trips?
+          <span className="text-xs font-semibold tracking-wider uppercase text-orange mb-2 block">
+            Why Choose Zenera
+          </span>
+          <h2 className="font-heading font-bold text-2xl sm:text-3xl lg:text-4xl text-charcoal dark:text-white tracking-tight">
+            Engineered for Outstation Travel
           </h2>
 
-          <p className="text-xs sm:text-sm lg:text-base text-slate-600 dark:text-slate-300 mt-2 font-normal">
-            Engineered for comfortable, safe and hassle-free outstation road journeys.
+          <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 mt-2 font-normal leading-relaxed">
+            Comfortable, transparent, and hassle-free road journeys across South India.
           </p>
         </motion.div>
 
-        {/* Feature Cards Grid with Sequential 3s Glow Effect */}
+        {/* Feature Cards Grid */}
         <motion.div
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
           initial="hidden"
@@ -115,50 +110,39 @@ export default function WhyZenera() {
           variants={stagger}
         >
           {FEATURES.map((item, idx) => {
-            const isActive = activeIdx === idx;
+            const isHovered = hoveredIdx === idx;
 
             return (
               <motion.div
                 key={item.id}
                 variants={fadeUp}
-                onMouseEnter={() => setActiveIdx(idx)}
-                className={`flex flex-col justify-between p-6 sm:p-7 rounded-3xl border bg-white dark:bg-[#0E1A29] transition-all duration-500 ease-out group cursor-pointer ${
-                  isActive
-                    ? "border-orange shadow-[0_12px_36px_rgba(255,106,0,0.22)] dark:shadow-[0_12px_40px_rgba(255,106,0,0.3)] -translate-y-2 ring-1 ring-orange/30 scale-[1.01]"
-                    : "border-[#E2E8F0] dark:border-[#1E2E42] shadow-sm hover:shadow-xl hover:border-orange/40 dark:hover:border-orange/40 hover:-translate-y-1"
+                onMouseEnter={() => setHoveredIdx(idx)}
+                onMouseLeave={() => setHoveredIdx(null)}
+                className={`flex flex-col justify-between p-6 sm:p-7 rounded-2xl border bg-white dark:bg-[#0E1A29] transition-all duration-200 group cursor-default ${
+                  isHovered
+                    ? "border-orange/60 shadow-md -translate-y-1"
+                    : "border-[#E2E8F0] dark:border-[#1E2E42] shadow-sm hover:border-orange/40"
                 }`}
               >
                 <div>
                   {/* Icon & Index Number */}
-                  <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center justify-between mb-5">
                     <div
-                      className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-500 shadow-sm ${
-                        isActive
-                          ? "bg-orange text-white scale-110 shadow-md shadow-orange/35"
-                          : "bg-orange/10 dark:bg-orange/15 border border-orange/20 text-orange group-hover:scale-110 group-hover:bg-orange group-hover:text-white"
+                      className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors duration-200 ${
+                        isHovered
+                          ? "bg-orange text-white"
+                          : "bg-orange/10 dark:bg-orange/15 text-orange"
                       }`}
                     >
                       {item.icon}
                     </div>
 
-                    <span
-                      className={`font-heading font-extrabold text-2xl select-none transition-colors duration-500 ${
-                        isActive
-                          ? "text-orange/40 dark:text-orange/50"
-                          : "text-slate-300 dark:text-slate-700"
-                      }`}
-                    >
+                    <span className="font-mono font-bold text-xs text-slate-400 dark:text-slate-600 select-none">
                       0{idx + 1}
                     </span>
                   </div>
 
-                  <h3
-                    className={`font-heading font-bold text-lg mb-2 leading-snug transition-colors duration-500 ${
-                      isActive
-                        ? "text-orange"
-                        : "text-charcoal dark:text-white group-hover:text-orange"
-                    }`}
-                  >
+                  <h3 className="font-heading font-semibold text-base sm:text-lg mb-2 leading-snug text-charcoal dark:text-white group-hover:text-orange transition-colors">
                     {item.title}
                   </h3>
 
@@ -167,29 +151,20 @@ export default function WhyZenera() {
                   </p>
                 </div>
 
-                <div className="pt-4 mt-6 border-t border-[#E2E8F0] dark:border-[#1E2E42] flex items-center justify-between text-[11px] font-semibold text-orange">
+                <div className="pt-4 mt-6 border-t border-[#E2E8F0] dark:border-[#1E2E42] flex items-center justify-between text-xs font-medium text-orange">
                   <span className="flex items-center gap-1.5">
                     <span>Verified Standard</span>
                     <svg
-                      className={`w-3.5 h-3.5 transition-transform duration-500 ${
-                        isActive ? "translate-x-1" : "group-hover:translate-x-1"
-                      }`}
+                      className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
-                      strokeWidth="2.5"
+                      strokeWidth="2"
                     >
                       <path d="M5 12h14" />
                       <path d="m12 5 7 7-7 7" />
                     </svg>
                   </span>
-
-                  {/* Pulsing indicator when glowing */}
-                  <span
-                    className={`w-2 h-2 rounded-full bg-orange transition-opacity duration-500 ${
-                      isActive ? "opacity-100 animate-pulse" : "opacity-0"
-                    }`}
-                  />
                 </div>
               </motion.div>
             );

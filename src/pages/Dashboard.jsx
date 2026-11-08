@@ -252,7 +252,7 @@ export default function Dashboard() {
               isPlaying && !videoError ? "opacity-100" : "opacity-0"
             }`}
           >
-            <source src="/videos/zenera-dashboard.mp4" type="video/mp4" />
+            <source src="/videos/hero-montage.mp4" type="video/mp4" />
             <source src="/videos/hero-montage.mp4" type="video/mp4" />
           </video>
 
@@ -642,6 +642,10 @@ export default function Dashboard() {
                     <img
                       src={dest.image}
                       alt={dest.name}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = "/destinations/coorg.jpg";
+                      }}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />

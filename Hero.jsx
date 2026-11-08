@@ -5,7 +5,6 @@ import { Link } from "react-router-dom";
 // Video candidates (picks hero-montage.mp4 from public folder)
 const VIDEO_SOURCES = [
   "/videos/hero-montage.mp4",
-  "/videos/zenera-dashboard.mp4",
 ];
 
 export default function Hero() {
@@ -53,7 +52,7 @@ export default function Hero() {
   };
 
   return (
-    <section className="relative w-full h-[88vh] sm:h-[92vh] lg:h-[96vh] min-h-[580px] max-h-[1050px] overflow-hidden flex flex-col justify-between bg-[#07111F]">
+    <section className="relative w-full h-screen min-h-screen overflow-hidden flex flex-col justify-between bg-[#07111F]">
       
       {/* 1. Raw Video Background Layer — Pure 100% Native Video without Zoom, Blur, or Darkening Overlays */}
       <div className="absolute inset-0 w-full h-full overflow-hidden z-0 pointer-events-none">
@@ -97,12 +96,12 @@ export default function Hero() {
             initial={{ opacity: 0, y: 25 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-            className="font-heading font-extrabold text-3xl sm:text-4xl lg:text-5xl text-white tracking-tight leading-[1.12] drop-shadow-md"
+            className="font-heading font-bold text-3xl sm:text-4xl lg:text-5xl text-white tracking-tight leading-[1.12]"
           >
-            YOUR JOURNEY.
+            Your Journey.
             <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-white via-slate-100 to-orangeLight">
-              OUR EXPERTISE.
+            <span className="text-orange">
+              Our Expertise.
             </span>
           </motion.h1>
 
@@ -111,7 +110,7 @@ export default function Hero() {
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="text-white/85 text-xs sm:text-sm lg:text-base leading-relaxed max-w-lg font-normal drop-shadow-sm"
+            className="text-white/90 text-sm sm:text-base leading-relaxed max-w-lg font-normal"
           >
             Discover incredible destinations, find places that match your interests and plan your next journey with Zenera Trips.
           </motion.p>
@@ -127,7 +126,7 @@ export default function Hero() {
             <button
               type="button"
               onClick={() => scrollToSection("book-trip")}
-              className="inline-flex items-center gap-2.5 px-6 sm:px-7 py-3.5 sm:py-4 rounded-xl bg-orange hover:bg-orangeLight active:scale-[0.98] text-white font-heading font-bold text-xs sm:text-sm transition-all duration-200 shadow-xl shadow-orange/30 cursor-pointer group btn-subtle-hover"
+              className="inline-flex items-center gap-2.5 px-6 sm:px-7 py-3.5 rounded-xl bg-orange hover:bg-orangeLight active:scale-[0.99] text-white font-semibold text-sm transition-all duration-150 shadow-md shadow-orange/25 cursor-pointer group"
             >
               <span>Book Your Trip</span>
               <svg
@@ -148,7 +147,7 @@ export default function Hero() {
             <button
               type="button"
               onClick={() => scrollToSection("destinations")}
-              className="inline-flex items-center gap-2 px-5 sm:px-6 py-3.5 sm:py-4 rounded-xl bg-white/15 hover:bg-white/25 active:scale-[0.98] border border-white/25 text-white font-heading font-semibold text-xs sm:text-sm backdrop-blur-md transition-all duration-200 shadow-md cursor-pointer btn-subtle-hover"
+              className="inline-flex items-center gap-2 px-5 sm:px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 active:scale-[0.99] border border-white/20 text-white font-medium text-sm backdrop-blur-sm transition-all duration-150 cursor-pointer"
             >
               <span>Popular Destinations</span>
               <svg

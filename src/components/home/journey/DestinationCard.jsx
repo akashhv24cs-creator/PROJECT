@@ -47,7 +47,7 @@ export default function DestinationCard({
           {/* Location & Region Badge */}
           <div className="absolute top-3 left-3 flex items-center gap-2">
             <span className="px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white font-medium text-[11px] flex items-center gap-1 shadow-sm">
-              📍 {destination.location ? destination.location.split(",")[0] : destination.name}, {destination.state}
+              {destination.location ? destination.location.split(",")[0] : destination.name}, {destination.state}
             </span>
           </div>
 
@@ -80,7 +80,7 @@ export default function DestinationCard({
                     key={i}
                     className="px-2.5 py-0.5 rounded-lg bg-[#F1F5F9] dark:bg-[#1E2E42] text-slate-700 dark:text-slate-300 text-[11px] font-medium"
                   >
-                    ✨ {hl.split("&")[0].trim()}
+                    {hl.split("&")[0].trim()}
                   </span>
                 ))}
               </div>
@@ -94,12 +94,12 @@ export default function DestinationCard({
           {/* Quick Metrics Bar */}
           <div className="py-2.5 px-3.5 rounded-2xl bg-[#F8FAFC] dark:bg-[#07111F] border border-[#E2E8F0] dark:border-[#1E2E42] flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300">
             <div className="flex items-center gap-1.5">
-              <span className="text-orange font-bold">⏱ Duration:</span>
-              <span className="font-medium">{destination.duration || "2 Days"}</span>
+              <span className="text-slate-400 font-medium">Duration:</span>
+              <span className="font-medium text-charcoal dark:text-white">{destination.duration || "2 Days"}</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="text-orange font-bold">🛣 Drive:</span>
-              <span className="font-medium">{destination.distance ? destination.distance.split("(")[0].trim() : "Scenic Route"}</span>
+              <span className="text-slate-400 font-medium">Drive:</span>
+              <span className="font-medium text-charcoal dark:text-white">{destination.distance ? destination.distance.split("(")[0].trim() : "Scenic Route"}</span>
             </div>
           </div>
 
@@ -125,7 +125,7 @@ export default function DestinationCard({
                   : "bg-orange hover:bg-orangeLight text-white"
               }`}
             >
-              <span>{isAddedToTrip ? "✓ In Your Trip" : "+ Add to Trip"}</span>
+              <span>{isAddedToTrip ? "In Your Trip" : "+ Add to Trip"}</span>
             </button>
           </div>
         </div>

@@ -44,7 +44,7 @@ export default function DashboardVideo({ onBookClick }) {
           muted={isMuted}
           loop
           playsInline
-          poster="/images/video-poster.jpg"
+          poster="/destinations/coorg.jpg"
           onPlay={() => setIsPlaying(true)}
           onPause={() => setIsPlaying(false)}
           className="absolute inset-0 w-full h-full object-cover scale-[1.18] origin-[40%_40%] transition-transform duration-700 ease-out"
@@ -56,7 +56,7 @@ export default function DashboardVideo({ onBookClick }) {
             backfaceVisibility: "hidden",
           }}
         >
-          <source src="/videos/zenera-dashboard.mp4" type="video/mp4" />
+          <source src="/videos/hero-montage.mp4" type="video/mp4" />
           {/* Fallback if video tag is not supported */}
         </video>
 

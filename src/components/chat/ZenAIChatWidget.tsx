@@ -54,12 +54,13 @@ function FormatAIMessage({ content, onLinkClick }: { content: string; onLinkClic
                     );
                   }
 
+                  const isTel = url.startsWith("tel:");
                   return (
                     <a
                       key={idx}
                       href={url}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      target={isTel ? undefined : "_blank"}
+                      rel={isTel ? undefined : "noopener noreferrer"}
                       className="text-orange font-semibold underline underline-offset-2 hover:text-orangeLight transition-colors"
                     >
                       {label}
@@ -697,33 +698,68 @@ export default function ZenAIChatWidget() {
       </AnimatePresence>
 
       {/* ========================================================
-          3. FLOATING LAUNCHER BUTTON (When Closed)
+          3. FLOATING LAUNCHER BUTTON (Avatar Floating Button - Option 2)
          ======================================================== */}
       {!isOpen && (
-        <div className="fixed bottom-5 sm:bottom-6 right-4 sm:right-6 z-[60] select-none">
-          <button
+        <div
+          className="fixed z-[60] select-none flex items-center gap-3 group"
+          style={{
+            bottom: "max(1.25rem, calc(1.25rem + env(safe-area-inset-bottom, 0px)))",
+            right: "max(1rem, calc(1rem + env(safe-area-inset-right, 0px)))",
+          }}
+        >
+          {/* Desktop Hover Tooltip (Speech Bubble - Option 2 Reference) */}
+          <div className="hidden sm:flex items-center pointer-events-none opacity-0 group-hover:opacity-100 transition-all duration-200 transform translate-x-2 group-hover:translate-x-0">
+            <div className="relative bg-white dark:bg-[#0E1A29] border border-slate-200 dark:border-slate-800 text-charcoal dark:text-white px-3.5 py-2 rounded-2xl shadow-[0_10px_30px_rgba(0,0,0,0.12)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.6)] text-left whitespace-nowrap">
+              <div className="font-extrabold text-xs tracking-wider uppercase text-charcoal dark:text-white flex items-center gap-1.5">
+                <span>Ask ZENAI</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                AI Travel Assistant
+              </div>
+              {/* Speech Bubble Arrow Tail pointing towards avatar */}
+              <div className="absolute top-1/2 -right-1.5 -translate-y-1/2 w-3 h-3 bg-white dark:bg-[#0E1A29] border-r border-t border-slate-200 dark:border-slate-800 rotate-45" />
+            </div>
+          </div>
+
+          {/* Circular Avatar Orb Floating Button */}
+          <motion.button
             type="button"
             onClick={toggleChat}
-            aria-label="Open ZENAI AI Travel Assistant"
-            className="group flex items-center gap-3 px-4 py-3 rounded-full bg-orange hover:bg-orangeLight text-white shadow-[0_10px_25px_-5px_rgba(255,106,0,0.5)] hover:shadow-[0_15px_30px_-5px_rgba(255,106,0,0.6)] hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer border border-white/20"
+            aria-label="Open Ask ZENAI AI Travel Assistant"
+            whileHover={{ scale: 1.06 }}
+            whileTap={{ scale: 0.94 }}
+            className="relative cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-orange focus-visible:ring-offset-2 rounded-full"
           >
-            {/* Avatar mark (No circles) */}
-            <div className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 flex items-center justify-center">
-              <ZenAIAvatar size="sm" state="idle" />
-            </div>
+            {/* Outer Subtle Pulse */}
+            <span className="absolute inset-0 rounded-full bg-orange/25 animate-ping pointer-events-none duration-1000 opacity-30" />
 
-            <div className="flex flex-col text-left">
-              <div className="flex items-center gap-1.5">
-                <span className="font-extrabold text-xs tracking-wider uppercase text-white">
-                  Ask ZENAI
-                </span>
-                <span className="w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-white/30 animate-pulse" />
+            {/* Circular Avatar Container with Premium Orange Ring & Shadow */}
+            <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full p-[3px] bg-gradient-to-tr from-orange to-orangeLight shadow-[0_8px_25px_rgba(255,106,0,0.45)] dark:shadow-[0_10px_28px_rgba(255,106,0,0.35)] transition-shadow duration-300 group-hover:shadow-[0_12px_32px_rgba(255,106,0,0.6)]">
+              {/* Inner Avatar Frame */}
+              <div className="w-full h-full rounded-full overflow-hidden bg-gradient-to-b from-[#FFF2E8] to-[#FFE0CC] dark:from-[#1E293B] dark:to-[#0F172A] flex items-center justify-center border-2 border-white dark:border-[#0E1A29]">
+                <img
+                  src="/zenai/zenai_concierge.png"
+                  alt="Ask ZENAI"
+                  className="w-full h-full object-cover object-top scale-110 pointer-events-none select-none transition-transform duration-300 group-hover:scale-115"
+                  loading="eager"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src = "/zenai/zenai_avatar_clean.png";
+                  }}
+                />
               </div>
-              <span className="text-[10px] text-white/90 font-medium leading-none mt-0.5">
-                AI Travel Assistant
+
+              {/* Green Online Status Indicator at Top-Right Corner */}
+              <span
+                className="absolute top-0 right-0 translate-x-[2px] -translate-y-[2px] flex h-3.5 w-3.5 sm:h-4 sm:w-4 z-10 pointer-events-none"
+                title="ZENAI Online"
+              >
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-3.5 w-3.5 sm:h-4 sm:w-4 bg-emerald-500 border-2 border-white dark:border-[#0E1A29] shadow-sm" />
               </span>
             </div>
-          </button>
+          </motion.button>
         </div>
       )}
     </div>

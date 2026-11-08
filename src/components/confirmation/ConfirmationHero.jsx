@@ -30,9 +30,9 @@ export default function ConfirmationHero({
 
   const buildShareText = () => {
     const lines = [];
-    lines.push(`🚖 *ZENERA TRIPS - OUTSTATION RESERVATION*`);
+    lines.push(`*ZENERA TRIPS - OUTSTATION RESERVATION*`);
     lines.push(`──────────────────────────────`);
-    lines.push(`📋 *Booking ID:* ${displayId}`);
+    lines.push(`*Booking ID:* ${displayId}`);
 
     if (booking) {
       // Route
@@ -44,33 +44,33 @@ export default function ConfirmationHero({
             ? [booking.destination]
             : [];
       const routeStr = destinations.length > 0 ? `${startCity} → ${destinations.join(" → ")}` : startCity;
-      lines.push(`📍 *Route:* ${routeStr}`);
+      lines.push(`*Route:* ${routeStr}`);
 
       // Travel Dates & Times
       if (booking.requestedStartDate) {
         const depDate = formatDate(booking.requestedStartDate);
         const depTime = formatTime(booking.requestedStartDate);
-        lines.push(`🗓️ *Departure:* ${depDate}${depTime ? ` at ${depTime}` : ""}`);
+        lines.push(`*Departure:* ${depDate}${depTime ? ` at ${depTime}` : ""}`);
       }
       if (booking.requestedEndDate) {
-        lines.push(`🔄 *Return Date:* ${formatDate(booking.requestedEndDate)}`);
+        lines.push(`*Return Date:* ${formatDate(booking.requestedEndDate)}`);
       }
 
       // Duration
       if (booking.tripDays) {
-        lines.push(`⏱️ *Duration:* ${booking.tripDays} ${booking.tripDays === 1 ? "Day" : "Days"}`);
+        lines.push(`*Duration:* ${booking.tripDays} ${booking.tripDays === 1 ? "Day" : "Days"}`);
       }
 
       // Fleet / Vehicle
       const vehicleName = booking.vehicleName || booking.vehicleType;
       if (vehicleName) {
-        lines.push(`🚘 *Vehicle:* ${vehicleName}`);
+        lines.push(`*Vehicle:* ${vehicleName}`);
       }
 
       // Status
       const statusMeta = getStatusConfig(booking.status || "confirmed");
       if (statusMeta?.label) {
-        lines.push(`✅ *Status:* ${statusMeta.label}`);
+        lines.push(`*Status:* ${statusMeta.label}`);
       }
 
       // Total Fare
@@ -83,14 +83,14 @@ export default function ConfirmationHero({
               ? booking.estimatedFare
               : null;
       if (fare) {
-        lines.push(`💰 *Total Fare:* ₹${Math.round(fare).toLocaleString("en-IN")}`);
+        lines.push(`*Total Fare:* ₹${Math.round(fare).toLocaleString("en-IN")}`);
       }
     } else {
       lines.push(`Outstation trip reservation confirmed.`);
     }
 
     lines.push(`──────────────────────────────`);
-    lines.push(`🔗 *View Booking Details:*`);
+    lines.push(`*View Booking Details:*`);
     lines.push(window.location.href);
 
     return lines.join("\n");

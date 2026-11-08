@@ -139,37 +139,6 @@ export default function LocationSearchInput({
       )}
 
       <div className="relative">
-        {/* Left Pin Icon */}
-        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-orange">
-          {isPickup ? (
-            <svg
-              className="w-4 h-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z" />
-              <circle cx="12" cy="10" r="3" />
-            </svg>
-          ) : (
-            <svg
-              className="w-4 h-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-              <circle cx="12" cy="10" r="3" />
-            </svg>
-          )}
-        </div>
-
         {/* Input Field */}
         <input
           ref={inputRef}
@@ -182,7 +151,7 @@ export default function LocationSearchInput({
           placeholder={placeholder}
           required={required}
           autoComplete="off"
-          className={`w-full bg-[#F5F7FA] dark:bg-[#0A1420] border border-slate-200 dark:border-slate-800/80 rounded-xl pl-10 pr-9 py-3.5 text-charcoal dark:text-white text-xs sm:text-sm font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange/20 focus:border-orange hover:border-orange/50 transition-all ${inputClassName}`}
+          className={`w-full bg-[#F5F7FA] dark:bg-[#0A1420] border border-slate-200 dark:border-slate-800/80 rounded-xl px-4 py-3.5 text-charcoal dark:text-white text-xs sm:text-sm font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange/20 focus:border-orange hover:border-orange/50 transition-all ${inputClassName}`}
         />
 
         {/* Right Action Icons: Spinner or Clear Button */}

@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
+
+const DEFAULT_FALLBACK_IMAGE = "/destinations/coorg.jpg";
 
 export default function DestinationImage({
   src,
@@ -9,9 +11,51 @@ export default function DestinationImage({
   showBadge = false,
   badgeText = "",
   badgeIcon = "",
+  priority = false,
 }) {
+  const [currentSrc, setCurrentSrc] = useState(src || DEFAULT_FALLBACK_IMAGE);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [hasError, setHasError] = useState(!src);
+  const [hasError, setHasError] = useState(false);
+  const [triedFallback, setTriedFallback] = useState(false);
+  const imgRef = useRef(null);
+
+  // Sync src changes
+  useEffect(() => {
+    const targetSrc = src || DEFAULT_FALLBACK_IMAGE;
+    setCurrentSrc(targetSrc);
+    setHasError(false);
+    setTriedFallback(false);
+
+    // Check if image is already cached / complete
+    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+      setIsLoaded(true);
+    } else {
+      setIsLoaded(false);
+    }
+  }, [src]);
+
+  const handleImageLoad = () => {
+    setIsLoaded(true);
+    setHasError(false);
+  };
+
+  const handleImageError = () => {
+    if (!triedFallback && currentSrc !== DEFAULT_FALLBACK_IMAGE) {
+      // Gracefully switch to verified local scenic image
+      setTriedFallback(true);
+      setCurrentSrc(DEFAULT_FALLBACK_IMAGE);
+    } else {
+      setHasError(true);
+    }
+  };
+
+  // Ref callback to capture instant cache hits upon mounting
+  const handleRef = (node) => {
+    imgRef.current = node;
+    if (node && node.complete && node.naturalWidth > 0) {
+      setIsLoaded(true);
+    }
+  };
 
   return (
     <div
@@ -19,7 +63,7 @@ export default function DestinationImage({
     >
       {/* Loading Skeleton */}
       {!isLoaded && !hasError && (
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-200 via-slate-100 to-slate-200 dark:from-[#152436] dark:via-[#1E2E42] dark:to-[#152436] animate-pulse" />
+        <div className="absolute inset-0 bg-gradient-to-r from-slate-200 via-slate-100 to-slate-200 dark:from-[#152436] dark:via-[#1E2E42] dark:to-[#152436] animate-pulse pointer-events-none" />
       )}
 
       {/* Clean Fallback if image unavailable / error */}
@@ -37,13 +81,15 @@ export default function DestinationImage({
         </div>
       ) : (
         <img
-          src={src}
+          ref={handleRef}
+          src={currentSrc}
           alt={alt}
-          loading="lazy"
-          onLoad={() => setIsLoaded(true)}
-          onError={() => setHasError(true)}
-          className={`w-full h-full object-cover transition-all duration-500 ease-out ${
-            isLoaded ? "opacity-100 scale-100" : "opacity-0 scale-105"
+          loading={priority ? "eager" : "lazy"}
+          decoding="async"
+          onLoad={handleImageLoad}
+          onError={handleImageError}
+          className={`w-full h-full object-cover transition-opacity duration-300 ease-out ${
+            isLoaded ? "opacity-100" : "opacity-0"
           } ${imgClassName}`}
         />
       )}

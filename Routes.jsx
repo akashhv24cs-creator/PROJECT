@@ -17,19 +17,17 @@ export default function Routes() {
 
         {/* Header */}
         <motion.div
-          className="mb-14"
+          className="mb-10 sm:mb-12"
           initial="hidden"
           whileInView="visible"
           viewport={{ once: true }}
           variants={fadeUp}
         >
-          <span className="inline-block text-xs font-semibold tracking-widest uppercase text-orange mb-4">
-            Popular Routes
+          <span className="inline-block text-xs font-semibold tracking-wider uppercase text-orange mb-2">
+            Trending Journeys
           </span>
-          <h2 className="font-heading font-extrabold text-4xl lg:text-5xl text-theme-text-primary leading-tight">
-            Where people
-            <br />
-            are going.
+          <h2 className="font-heading font-bold text-2xl sm:text-3xl lg:text-4xl text-theme-text-primary tracking-tight">
+            Popular Outstation Routes
           </h2>
         </motion.div>
 
@@ -45,7 +43,7 @@ export default function Routes() {
             <motion.div
               key={`${route.from}-${route.to}`}
               variants={fadeUp}
-              className="flex flex-col p-6 rounded-2xl border border-theme-border bg-theme-card shadow-theme-card hover:border-orange/50 hover:shadow-xl hover:shadow-orange/5 transition-all duration-300 group cursor-default"
+              className="flex flex-col p-5 sm:p-6 rounded-2xl border border-theme-border bg-theme-card shadow-sm hover:border-orange/50 hover:shadow-md transition-all duration-200 group cursor-default"
             >
               {/* Route header */}
               <div className="flex items-start justify-between mb-5">

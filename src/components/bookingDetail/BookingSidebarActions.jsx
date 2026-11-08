@@ -18,8 +18,11 @@ export default function BookingSidebarActions({
   const [copied, setCopied] = useState(false);
   const statusMeta = getStatusConfig(booking.status);
   const isCancelled = (booking.status || "").toLowerCase() === "cancelled";
+  const isCancellationRequested =
+    (booking.status || "").toLowerCase() === "cancellation_requested" ||
+    booking.cancellation?.status === "pending";
   const estimate = calculateCancellationEstimate(booking);
-  const canCancel = estimate.isCancellable;
+  const canCancel = estimate.isCancellable && !isCancellationRequested && !isCancelled;
   const bookingCode = booking.bookingId || booking.id;
 
   const handleCopy = () => {
@@ -106,6 +109,21 @@ export default function BookingSidebarActions({
           >
             <span>Cancel This Booking</span>
           </button>
+        )}
+
+        {/* Cancellation Pending Review Notice */}
+        {isCancellationRequested && (
+          <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+            <span className="font-bold flex items-center gap-1.5">
+              <svg className="w-3.5 h-3.5 text-amber-500 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+              </svg>
+              Cancellation Requested
+            </span>
+            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+              Your request is awaiting admin approval.
+            </p>
+          </div>
         )}
 
         {/* View Cancellation & Refund Breakdown (if cancelled) */}

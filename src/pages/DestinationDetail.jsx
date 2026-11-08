@@ -25,7 +25,7 @@ export default function DestinationDetailPage() {
     ) || DESTINATIONS[0];
 
   usePageSEO({
-    title: `${destination.name}, ${destination.state} — Multi-Stop Travel Guide & Booking — Zenera Trips`,
+    title: `${destination.name}, ${destination.state} - Multi-Stop Travel Guide & Booking | Zenera Trips`,
     description: destination.overview || destination.description,
     robots: "index, follow",
     canonical: `https://zenera-trips.web.app/destinations/${destination.id}`,
@@ -128,10 +128,10 @@ export default function DestinationDetailPage() {
         <section className="relative min-h-[440px] sm:min-h-[500px] lg:min-h-[540px] bg-[#0B1522] dark:bg-[#050D17] text-white flex flex-col justify-between overflow-hidden">
           {/* Main Background Image */}
           <div
-            className="absolute inset-0 bg-cover bg-center"
-            style={{ backgroundImage: `url('${destination.image}')` }}
+            className="absolute inset-0 bg-cover bg-center transition-all duration-700"
+            style={{ backgroundImage: `url('${destination.image || "/destinations/coorg.jpg"}')` }}
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#07111F] via-[#07111F]/60 to-black/40" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#07111F]/90 via-[#07111F]/50 to-black/30" />
 
           {/* Breadcrumb & Navigation */}
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full pt-8">
@@ -166,7 +166,7 @@ export default function DestinationDetailPage() {
               ))}
             </div>
 
-            <h1 className="font-heading font-extrabold text-4xl sm:text-6xl lg:text-7xl text-white tracking-tight leading-[1.08] drop-shadow-md uppercase">
+            <h1 className="font-heading font-bold text-3xl sm:text-5xl lg:text-6xl text-white tracking-tight leading-[1.1]">
               {destination.name}
             </h1>
 

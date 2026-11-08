@@ -8,6 +8,7 @@ import {
   formatDateTime,
   getDestinationImage,
   getVehicleInfo,
+  resolveBookingTotalFare,
   NON_CANCELLABLE_STATUSES,
 } from "./bookingUtils";
 import { calculateCancellationEstimate } from "../../utils/cancellationPolicy";
@@ -81,7 +82,7 @@ export default function BookingDetailsDrawer({
     (Array.isArray(booking.majorDestinations) && booking.majorDestinations[0]) ||
     "Outstation Trip";
 
-  const totalAmount = booking.totalFare || booking.totalAmount || booking.estimatedFare;
+  const totalAmount = resolveBookingTotalFare(booking);
   const totalAmountPaid = payments.reduce((acc, p) => {
     const status = (p.status || "").toLowerCase();
     if (status !== "failed" && typeof p.amount === "number") {
@@ -96,8 +97,12 @@ export default function BookingDetailsDrawer({
       : null;
 
   const isCancelled = booking.status?.toLowerCase() === "cancelled";
+  const isCancellationRequested =
+    booking.status?.toLowerCase() === "cancellation_requested" ||
+    booking.cancellation?.status === "pending";
+  const isCancellationRejected = booking.cancellation?.status === "rejected";
   const estimate = calculateCancellationEstimate(booking);
-  const canCancel = booking && estimate.isCancellable;
+  const canCancel = booking && estimate.isCancellable && !isCancellationRequested && !isCancelled;
 
   const bookingCode = booking.bookingId || booking.id;
 
@@ -323,8 +328,59 @@ export default function BookingDetailsDrawer({
                 </div>
               </div>
 
+              {/* Cancellation Requested Alert Notice */}
+              {isCancellationRequested && (
+                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs space-y-2">
+                  <div className="flex items-center gap-2 font-bold text-amber-800 dark:text-amber-300">
+                    <svg className="w-4 h-4 text-amber-500 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                    </svg>
+                    <span>Cancellation Request Awaiting Approval</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                    Your cancellation request has been submitted and is currently awaiting review by our admin team.
+                  </p>
+                  {(booking.cancellation?.reason || booking.cancellationReason) && (
+                    <div className="p-2.5 rounded-xl bg-white/70 dark:bg-[#152436] border border-amber-500/20">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Submitted Reason</span>
+                      <p className="text-charcoal dark:text-white font-medium mt-0.5">
+                        {booking.cancellation?.reason || booking.cancellationReason}
+                      </p>
+                    </div>
+                  )}
+                  {booking.cancellation?.requestedAt && (
+                    <p className="text-[10px] text-slate-400">
+                      Requested on: {formatDateTime(booking.cancellation.requestedAt)}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Cancellation Rejected Notice */}
+              {isCancellationRejected && (
+                <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-xs space-y-2">
+                  <div className="flex items-center gap-2 font-bold text-rose-800 dark:text-rose-300">
+                    <svg className="w-4 h-4 text-rose-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                    <span>Cancellation Request Rejected by Admin</span>
+                  </div>
+                  {booking.cancellation?.adminRemarks && (
+                    <div className="p-2.5 rounded-xl bg-white/70 dark:bg-[#152436] border border-rose-500/20">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Admin Remarks</span>
+                      <p className="text-charcoal dark:text-white font-medium mt-0.5">
+                        {booking.cancellation.adminRemarks}
+                      </p>
+                    </div>
+                  )}
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                    Your booking remains active in its confirmed status.
+                  </p>
+                </div>
+              )}
+
               {/* 3. DRIVER NOTICE / STATUS */}
-              {!isCancelled && (
+              {!isCancelled && !isCancellationRequested && (
                 <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-xs flex items-start gap-3">
                   <div className="space-y-0.5 flex-1">
                     <h4 className="font-extrabold text-sky-900 dark:text-sky-200">
@@ -352,7 +408,7 @@ export default function BookingDetailsDrawer({
                   <div className="flex items-center justify-between">
                     <span className="text-slate-500 dark:text-slate-400">Estimated Total Fare</span>
                     <span className="font-extrabold text-charcoal dark:text-white font-mono">
-                      {totalAmount ? `₹${Number(totalAmount).toLocaleString("en-IN")}` : "Calculated at end"}
+                      ₹{totalAmount.toLocaleString("en-IN")}
                     </span>
                   </div>
 

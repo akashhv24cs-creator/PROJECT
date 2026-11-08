@@ -85,28 +85,28 @@ export default function Destinations() {
         {/* Section Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8 sm:mb-10">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange/10 border border-orange/20 text-orange text-xs font-bold uppercase tracking-wider mb-2.5">
-              <span>✦ Handpicked Road Trips</span>
-            </div>
-            <h2 className="font-heading font-extrabold text-3xl sm:text-4xl lg:text-5xl text-charcoal dark:text-white tracking-tight uppercase">
+            <span className="text-xs font-semibold tracking-wider uppercase text-orange mb-2 block">
+              Handpicked Road Trips
+            </span>
+            <h2 className="font-heading font-bold text-2xl sm:text-3xl lg:text-4xl text-charcoal dark:text-white tracking-tight">
               Popular Destinations
             </h2>
-            <p className="text-xs sm:text-sm lg:text-base text-slate-600 dark:text-slate-300 mt-2 max-w-xl font-normal">
+            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 mt-2 max-w-xl font-normal leading-relaxed">
               Most loved weekend retreats and scenic outstation escapes with dedicated chauffeur rides from Bangalore.
             </p>
           </div>
 
           <Link
             to="/destinations"
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-heading font-bold text-orange hover:text-orangeLight transition-colors group shrink-0"
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-orange hover:text-orangeLight transition-colors group shrink-0"
           >
-            <span>View All 24+ Destinations</span>
+            <span>View all 24+ destinations</span>
             <svg
-              className="w-4 h-4 transform group-hover:translate-x-1 transition-transform"
+              className="w-4 h-4 transform group-hover:translate-x-0.5 transition-transform"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2.5"
+              strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
             >
@@ -125,9 +125,9 @@ export default function Destinations() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all duration-200 whitespace-nowrap cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 whitespace-nowrap cursor-pointer ${
                   isActive
-                    ? "bg-orange text-white shadow-md shadow-orange/25"
+                    ? "bg-orange text-white shadow-xs"
                     : "bg-white dark:bg-[#0E1A29] text-slate-600 dark:text-slate-300 border border-[#E2E8F0] dark:border-[#1E2E42] hover:border-orange/40 hover:text-orange"
                 }`}
               >
@@ -146,7 +146,7 @@ export default function Destinations() {
           className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7"
         >
           <AnimatePresence mode="popLayout">
-            {displayedDestinations.map((dest) => {
+            {displayedDestinations.map((dest, idx) => {
               // Extract clean distance string
               const distanceShort = dest.distance
                 ? dest.distance.split("from")[0].trim()
@@ -183,35 +183,35 @@ export default function Destinations() {
                       handleCardClick(dest.id);
                     }
                   }}
-                  className="group relative flex flex-col justify-between bg-white dark:bg-[#0E1A29] rounded-3xl border border-[#E2E8F0] dark:border-[#1E2E42] overflow-hidden shadow-sm hover:shadow-2xl hover:border-orange/50 transition-all duration-300 hover:-translate-y-2 cursor-pointer"
+                  className="group relative flex flex-col justify-between bg-white dark:bg-[#0E1A29] rounded-2xl border border-[#E2E8F0] dark:border-[#1E2E42] overflow-hidden shadow-sm hover:shadow-md hover:border-orange/50 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
                 >
-                  {/* Image Section with Cinematic Gradient & Floating Badges */}
+                  {/* Image Section with Subtle Scrim */}
                   <div className="relative aspect-[16/10] overflow-hidden bg-slate-900">
                     <DestinationImage
                       src={dest.image}
                       alt={dest.alt || dest.name}
                       aspectRatio="aspect-auto"
                       className="w-full h-full"
-                      imgClassName="w-full h-full object-cover group-hover:scale-108 transition-transform duration-700 ease-out"
+                      priority={idx < 3}
+                      imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
                     />
 
                     {/* Gradient Overlay for Text Readability */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent pointer-events-none" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
 
                     {/* Top Floating Badge */}
-                    <div className="absolute top-3.5 left-3.5 pointer-events-none">
-                      <span className="px-3 py-1 rounded-full bg-black/50 backdrop-blur-md border border-white/20 text-white font-medium text-[11px] shadow-sm flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-orange animate-pulse" />
+                    <div className="absolute top-3 left-3 pointer-events-none">
+                      <span className="px-2.5 py-0.5 rounded-md bg-black/60 backdrop-blur-md border border-white/20 text-white font-medium text-[11px] shadow-xs">
                         <span>{dest.state}</span>
                       </span>
                     </div>
 
                     {/* Bottom Title on Image */}
-                    <div className="absolute bottom-3.5 left-4 right-4 text-white pointer-events-none">
-                      <span className="text-[11px] font-semibold uppercase tracking-widest text-orangeLight block">
+                    <div className="absolute bottom-3 left-4 right-4 text-white pointer-events-none">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-orangeLight block">
                         {dest.tagline}
                       </span>
-                      <h3 className="font-heading font-extrabold text-2xl uppercase tracking-tight leading-tight mt-0.5 group-hover:text-orangeLight transition-colors">
+                      <h3 className="font-heading font-bold text-lg sm:text-xl tracking-tight leading-tight mt-0.5 group-hover:text-orangeLight transition-colors">
                         {dest.name}
                       </h3>
                     </div>

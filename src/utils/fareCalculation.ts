@@ -1,5 +1,5 @@
 /**
- * ✅ CENTRAL FARE & GST CALCULATION
+ * CENTRAL FARE & GST CALCULATION
  * Used by all pages - ensures consistent calculation everywhere
  */
 
@@ -12,39 +12,42 @@ export interface FareDetails {
   gst: number;
   totalFare: number;
   advance?: number;
+  advancePercent?: number;
 }
 
 /**
  * Main calculation function
- * Input: base charges, driver allowance
+ * Input: base charges, driver allowance, advance percentage (default 25%)
  * Output: complete fare breakdown with GST
  */
 export const calculateFareWithGST = (
   baseCharges: number,
-  driverAllowance: number = 0
+  driverAllowance: number = 0,
+  advancePercent: number = 25
 ): FareDetails => {
   try {
-    // ✅ STEP 1: Fixed values
+    // STEP 1: Fixed values
     const platformFee = 95;  // Always ₹95
     const gstRate = 0.05;    // Always 5%
     
-    // ✅ STEP 2: Calculate subtotal (before GST)
+    // STEP 2: Calculate subtotal (before GST)
     const subtotal = baseCharges + driverAllowance + platformFee;
     
     if (subtotal <= 0) {
       throw new Error('Invalid calculation: subtotal must be positive');
     }
     
-    // ✅ STEP 3: Calculate GST (5% of subtotal)
+    // STEP 3: Calculate GST (5% of subtotal)
     const gst = Math.round(subtotal * gstRate);
     
-    // ✅ STEP 4: Calculate total with GST
+    // STEP 4: Calculate total with GST
     const totalFare = subtotal + gst;
     
-    // ✅ STEP 5: Calculate advance (25% of total)
-    const advance = Math.round(totalFare * 0.25);
+    // STEP 5: Calculate advance using the provided advancePercent (not hardcoded 25%)
+    const clampedAdvancePct = Math.min(Math.max(Number(advancePercent) || 25, 10), 100);
+    const advance = Math.round(totalFare * (clampedAdvancePct / 100));
     
-    // ✅ STEP 6: Return complete breakdown
+    // STEP 6: Return complete breakdown
     const fareDetails: FareDetails = {
       baseCharges: baseCharges,
       driverAllowance: driverAllowance,
@@ -54,24 +57,29 @@ export const calculateFareWithGST = (
       gst: gst,
       totalFare: totalFare,
       advance: advance,
+      advancePercent: clampedAdvancePct,
     };
     
-    // ✅ LOG FOR DEBUGGING
-    console.log('SAFE DIAGNOSTIC LOG — Fare Calculated:', {
-      baseCharges: fareDetails.baseCharges,
-      driverAllowance: fareDetails.driverAllowance,
-      platformFee: fareDetails.platformFee,
-      subtotal: fareDetails.subtotal,
-      gstRate: `${fareDetails.gstRate * 100}%`,
-      gst: fareDetails.gst,
-      totalFare: fareDetails.totalFare,
-      advance: fareDetails.advance,
-    });
+    if (import.meta.env.DEV) {
+      console.log('SAFE DIAGNOSTIC LOG — Fare Calculated:', {
+        baseCharges: fareDetails.baseCharges,
+        driverAllowance: fareDetails.driverAllowance,
+        platformFee: fareDetails.platformFee,
+        subtotal: fareDetails.subtotal,
+        gstRate: `${fareDetails.gstRate * 100}%`,
+        gst: fareDetails.gst,
+        totalFare: fareDetails.totalFare,
+        advancePercent: `${fareDetails.advancePercent}%`,
+        advance: fareDetails.advance,
+      });
+    }
     
     return fareDetails;
     
   } catch (error) {
-    console.error('SAFE DIAGNOSTIC LOG — Fare Calculation Error:', error);
+    if (import.meta.env.DEV) {
+      console.error('SAFE DIAGNOSTIC LOG — Fare Calculation Error:', error);
+    }
     throw error;
   }
 };

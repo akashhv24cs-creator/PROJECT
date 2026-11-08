@@ -38,6 +38,13 @@ export default function BookingsPage() {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [retryCount, setRetryCount] = useState(0);
+
+  const handleRetry = () => {
+    setError(null);
+    setLoading(true);
+    setRetryCount((prev) => prev + 1);
+  };
 
   // State: Navigation Tabs & Search & Filters
   const initialTab = searchParams.get("tab") || "all";
@@ -100,7 +107,7 @@ export default function BookingsPage() {
     );
 
     return unsubscribe;
-  }, [currentUser?.uid]);
+  }, [currentUser?.uid, retryCount]);
 
   useEffect(() => {
     const unsub = fetchBookings();
@@ -243,13 +250,32 @@ export default function BookingsPage() {
   const handleCancelSuccess = (res) => {
     setActionAlert({
       type: "success",
-      message: res.message || "Your booking has been cancelled successfully.",
-      refundAmount: res.refundAmount,
+      message:
+        res.message ||
+        "Your cancellation request has been submitted successfully. Our team will review your request.",
     });
-    // Close details drawer if the cancelled booking was open
+    // Close details drawer if the booking was open
     if (selectedBooking && (selectedBooking.id === cancelModalBooking?.id || selectedBooking.bookingId === cancelModalBooking?.bookingId)) {
       setDrawerOpen(false);
     }
+    // Update local state so card status and UI reflect cancellation requested
+    setBookings((prev) =>
+      prev.map((b) =>
+        b.id === cancelModalBooking?.id || b.bookingId === cancelModalBooking?.bookingId
+          ? {
+              ...b,
+              status: "cancellation_requested",
+              bookingStatus: "cancellation_requested",
+              cancellationReason: res.cancellationReason || "Change in travel plans",
+              cancellation: {
+                status: "pending",
+                reason: res.cancellationReason || "Change in travel plans",
+                requestedAt: new Date().toISOString(),
+              },
+            }
+          : b
+      )
+    );
   };
 
   const tabs = [
@@ -273,12 +299,10 @@ export default function BookingsPage() {
            ======================================================== */}
         <div className="pb-4 border-b border-[#E2E8F0] dark:border-[#1E2E42] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-[11px] font-extrabold uppercase tracking-widest text-orange">
-                Personal Travel Manager
-              </span>
-            </div>
-            <h1 className="font-extrabold text-2xl sm:text-3xl lg:text-4xl text-charcoal dark:text-white tracking-tight">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-orange block mb-1">
+              Personal Travel Manager
+            </span>
+            <h1 className="font-heading font-bold text-2xl sm:text-3xl text-charcoal dark:text-white tracking-tight">
               My Bookings
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
@@ -290,7 +314,7 @@ export default function BookingsPage() {
             {/* Book New Trip CTA */}
             <Link
               to="/fleets"
-              className="px-4 py-2.5 rounded-xl bg-orange hover:bg-orangeLight text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-md shadow-orange/20 transition-all cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-orange hover:bg-orangeLight text-white font-semibold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
             >
               <span>Book New Trip</span>
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
@@ -344,7 +368,7 @@ export default function BookingsPage() {
               </div>
               <button
                 type="button"
-                onClick={fetchBookings}
+                onClick={handleRetry}
                 className="py-2 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition-colors self-start sm:self-center cursor-pointer"
               >
                 Try Again

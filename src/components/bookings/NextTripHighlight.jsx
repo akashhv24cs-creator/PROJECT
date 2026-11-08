@@ -3,6 +3,8 @@ import {
   getStatusConfig,
   formatDate,
   formatTime,
+  formatDateTime,
+  parseDate,
   getDestinationImage,
   getVehicleInfo,
 } from "./bookingUtils";
@@ -26,24 +28,53 @@ export default function NextTripHighlight({
 
   const totalAmount = trip.totalFare || trip.totalAmount || trip.estimatedFare;
 
+  const startDateRaw =
+    trip.requestedStartDate ||
+    trip.startDate ||
+    trip.startDateTime;
+
+  const endDateRaw =
+    trip.requestedEndDate ||
+    trip.endDate ||
+    trip.endDateTime;
+
+  const pickupTime =
+    trip.time ||
+    trip.tripTime ||
+    (startDateRaw ? formatTime(startDateRaw) : "07:30 AM");
+
+  const bookingDateRaw =
+    trip.createdAt ||
+    trip.confirmedAt ||
+    trip.bookedAt;
+
+  const hasDifferentEndDate = (() => {
+    if (!endDateRaw) return false;
+    const startD = parseDate(startDateRaw);
+    const endD = parseDate(endDateRaw);
+    if (!startD || !endD) return false;
+    return (
+      startD.getFullYear() !== endD.getFullYear() ||
+      startD.getMonth() !== endD.getMonth() ||
+      startD.getDate() !== endD.getDate()
+    );
+  })();
+
   return (
     <motion.section
       initial={{ opacity: 0, y: 15 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
-      className="relative overflow-hidden rounded-3xl border border-orange/30 bg-gradient-to-r from-orange/10 via-[#FFFFFF] to-[#FFFFFF] dark:from-orange/15 dark:via-[#0E1A29] dark:to-[#0E1A29] p-5 sm:p-7 shadow-xl shadow-orange/5"
+      className="relative overflow-hidden rounded-2xl border border-orange/25 bg-white dark:bg-[#0E1A29] p-5 sm:p-6 shadow-sm"
       aria-label="Your Next Trip"
     >
-      {/* Decorative subtle background pattern */}
-      <div className="absolute top-0 right-0 w-80 h-80 bg-orange/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
-
       <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
         
         {/* Left Side: Badge + Thumbnail + Route & Info */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6 min-w-0 w-full lg:w-auto">
           
-          {/* Image Thumbnail */}
-          <div className="relative w-full sm:w-36 h-28 sm:h-28 rounded-2xl overflow-hidden shrink-0 border border-[#E2E8F0] dark:border-[#1E2E42] shadow-sm">
+          {/* Image Thumbnail (Clean view without text overlay) */}
+          <div className="relative w-full sm:w-36 h-28 sm:h-28 rounded-xl overflow-hidden shrink-0 border border-[#E2E8F0] dark:border-[#1E2E42] shadow-xs">
             <img
               src={imageSrc}
               alt={endCity}
@@ -52,17 +83,12 @@ export default function NextTripHighlight({
               }}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-            <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between text-[10px] text-white font-bold">
-              <span className="truncate">{vehicleMeta.name}</span>
-            </div>
           </div>
 
           {/* Details */}
           <div className="space-y-2 min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-orange text-white text-[10px] font-extrabold uppercase tracking-wider shadow-sm shadow-orange/30">
-                <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-orange text-white text-[10px] font-bold uppercase tracking-wider shadow-xs">
                 Your Next Trip
               </span>
 
@@ -74,27 +100,60 @@ export default function NextTripHighlight({
               </span>
             </div>
 
-            <h2 className="font-extrabold text-xl sm:text-2xl text-charcoal dark:text-white tracking-tight flex items-center gap-2 truncate">
+            <h2 className="font-heading font-bold text-xl sm:text-2xl text-charcoal dark:text-white tracking-tight flex items-center gap-2 truncate">
               <span>{startCity}</span>
               <span className="text-orange">→</span>
               <span>{endCity}</span>
             </h2>
 
-            {/* Micro Specs */}
-            <div className="flex flex-wrap items-center gap-y-1 gap-x-4 text-xs text-slate-500 dark:text-slate-400">
-              <div className="flex items-center gap-1.5">
-                <strong className="text-charcoal dark:text-slate-200 font-semibold">
-                  {formatDate(trip.requestedStartDate)}
-                </strong>
+            {/* Travel Specs: Trip Dates & Booking Creation Timestamp */}
+            <div className="space-y-1.5 text-xs">
+              {/* Trip Dates */}
+              <div className="flex flex-wrap items-center gap-y-1 gap-x-2 text-xs text-slate-500 dark:text-slate-400">
+                <div className="flex items-center gap-1.5">
+                  <svg className="w-3.5 h-3.5 text-orange shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                  <strong className="text-charcoal dark:text-slate-200 font-semibold">
+                    {formatDate(startDateRaw)}
+                  </strong>
+                  <span className="text-slate-500 dark:text-slate-400 font-mono text-[11px]">
+                    ({formatTime(pickupTime)})
+                  </span>
+                </div>
+
+                {hasDifferentEndDate && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-orange font-bold text-xs">→</span>
+                    <strong className="text-charcoal dark:text-slate-200 font-semibold">
+                      {formatDate(endDateRaw)}
+                    </strong>
+                    {trip.tripDays && trip.tripDays > 1 && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-[#E2E8F0] dark:border-[#1E2E42]">
+                        {trip.tripDays} Days
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1.5 text-slate-400">
+                  <span>•</span>
+                  <span>{vehicleMeta.seats}</span>
+                </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
-                <span>{formatTime(trip.requestedStartDate)}</span>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <span>{vehicleMeta.seats}</span>
-              </div>
+              {/* Booking Date & Time */}
+              {bookingDateRaw && (
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span>Booked on:</span>
+                  <span className="font-semibold text-charcoal dark:text-slate-200 font-mono">
+                    {formatDateTime(bookingDateRaw)}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         </div>

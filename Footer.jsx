@@ -17,7 +17,7 @@ export default function Footer() {
                   className="w-full h-full object-contain p-0.5"
                 />
               </div>
-              <span className="font-extrabold text-xl text-white tracking-tight group-hover:text-orange transition-colors">
+              <span className="font-heading font-bold text-lg text-white tracking-tight group-hover:text-orange transition-colors">
                 Zenera Trips
               </span>
             </Link>
@@ -26,11 +26,17 @@ export default function Footer() {
               Next-generation travel-tech platform providing reliable outstation cabs, tempo travellers, luxury buses, and curated holiday getaways. Safe, comfortable, and always on time.
             </p>
 
-            <div className="flex items-center gap-3 pt-2 text-xs text-slate-400">
+            <div className="flex flex-wrap items-center gap-3 pt-2 text-xs text-slate-400">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/5 border border-white/10">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                 <span>24/7 Roadside Assistance</span>
               </span>
+              <a
+                href="tel:9353739983"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/5 border border-white/10 hover:border-orange/40 hover:text-orange transition-colors"
+              >
+                <span>Support: 9353739983</span>
+              </a>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/5 border border-white/10">
                 <span>100% Verified Drivers</span>
               </span>
@@ -108,12 +114,20 @@ export default function Footer() {
             <ul className="space-y-2 text-xs sm:text-sm text-slate-400">
               <li>
                 <a
+                  href="tel:9353739983"
+                  className="hover:text-orange transition-colors inline-flex items-center gap-1.5"
+                >
+                  <span>Phone Support: 9353739983</span>
+                </a>
+              </li>
+              <li>
+                <a
                   href={LINKS.whatsapp}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="hover:text-orange transition-colors inline-flex items-center gap-1.5"
                 >
-                  <span>Help Center & Support</span>
+                  <span>WhatsApp: 9353739983</span>
                   <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
                     <polyline points="15 3 21 3 21 9" />

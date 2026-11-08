@@ -24,6 +24,11 @@ export const ZenAIProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [avatarState, setAvatarState] = useState<AvatarState>("idle");
   const avatarTimerRef = useRef<any>(null);
   const hasInitializedWelcome = useRef(false);
+  const messagesRef = useRef<ChatMessage[]>(messages);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   const transitionAvatar = useCallback((newState: AvatarState, durationMs?: number) => {
     if (avatarTimerRef.current) {
@@ -138,9 +143,9 @@ export const ZenAIProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       transitionAvatar("thinking");
 
       // Extract recent multi-turn history (excluding welcome greeting and error bubbles)
-      const recentHistory = messages
+      const recentHistory = messagesRef.current
         .filter((m) => m.id !== "welcome_initial" && !m.isError)
-        .slice(-6)
+        .slice(-10)
         .map((m) => ({
           role: m.role,
           content: m.content,

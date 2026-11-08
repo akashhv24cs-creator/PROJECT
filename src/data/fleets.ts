@@ -19,7 +19,7 @@ export const FLEET_VEHICLES: FleetVehicle[] = [
   { id: "TT", name: "TT", vehicleType: "TT", pricePerKm: 27, backendRatePerKm: 27, dailyAllowance: 500, minKmPerDay: 300, baseRate: 8100, seats: "12–17 seats", category: "tempo", available: true, tag: "Most Popular" },
   { id: "Mini Bus", name: "Mini Bus", vehicleType: "Mini Bus", pricePerKm: 29, backendRatePerKm: 29, dailyAllowance: 500, minKmPerDay: 300, baseRate: 8700, seats: "20–35 seats", category: "bus", available: true, tag: null },
   { id: "Bus", name: "Bus", vehicleType: "Bus", pricePerKm: 33, backendRatePerKm: 33, dailyAllowance: 500, minKmPerDay: 300, baseRate: 9900, seats: "40+ seats", category: "bus", available: true, tag: null },
-  { id: "Hatchback", name: "Hatchback", vehicleType: "Hatchback", pricePerKm: 33, backendRatePerKm: 33, dailyAllowance: 500, minKmPerDay: 300, baseRate: 9900, seats: "4 seats", category: "hatchback", available: true, tag: null },
+  { id: "Hatchback", name: "Hatchback", vehicleType: "Hatchback", pricePerKm: 14, backendRatePerKm: 14, dailyAllowance: 500, minKmPerDay: 300, baseRate: 4200, seats: "4 seats", category: "hatchback", available: true, tag: null },
   { id: "Innova", name: "Innova", vehicleType: "Innova", pricePerKm: 17, backendRatePerKm: 17, dailyAllowance: 500, minKmPerDay: 300, baseRate: 5100, seats: "7 seats", category: "suv", available: true, tag: null },
 ];
 

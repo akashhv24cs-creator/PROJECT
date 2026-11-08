@@ -208,10 +208,29 @@ export default function TourPackages() {
     }
   };
 
-  // Direct Book Trip action from package
+  // Direct Book Trip action from package with prefilled state
   const handleBookPackage = (pkg) => {
+    const today = new Date();
+    today.setDate(today.getDate() + 1); // default to tomorrow
+    const startStr = today.toISOString().split("T")[0];
+    const days = parseInt(String(pkg.duration || "2"), 10) || 2;
+    const endDate = new Date(today);
+    endDate.setDate(endDate.getDate() + Math.max(0, days - 1));
+    const endStr = endDate.toISOString().split("T")[0];
+
     navigate(
-      `/book?destination=${encodeURIComponent(pkg.destination)}&route=${encodeURIComponent(pkg.name)}&vehicle=${encodeURIComponent(pkg.suggestedVehicle)}&pickup=Bangalore`
+      `/book?destination=${encodeURIComponent(pkg.destination)}&route=${encodeURIComponent(pkg.name)}&vehicle=${encodeURIComponent(pkg.suggestedVehicle)}&start=${encodeURIComponent(startStr)}&end=${encodeURIComponent(endStr)}&pickup=Bangalore`,
+      {
+        state: {
+          destination: pkg.destination,
+          route: pkg.name,
+          vehicleId: pkg.suggestedVehicle,
+          startDate: startStr,
+          endDate: endStr,
+          packageId: pkg.id,
+          pickupLocation: "Bangalore",
+        },
+      }
     );
   };
 
@@ -301,23 +320,23 @@ export default function TourPackages() {
             />
             {/* Luminous Light/Dark Overlays */}
             <div className="absolute inset-0 bg-gradient-to-t from-white via-white/85 to-white/60 dark:hidden" />
-            <div className="hidden dark:block absolute inset-0 bg-gradient-to-t from-[#07111F] via-[#07111F]/85 to-[#07111F]/60" />
+            <div className="hidden dark:block absolute inset-0 bg-gradient-to-t from-[#07111F]/85 via-[#07111F]/50 to-[#07111F]/20" />
             <div className="absolute inset-0 bg-radial-gradient from-transparent to-black/20" />
           </div>
 
           {/* Hero Header Content */}
           <div className="relative z-10 max-w-4xl mx-auto text-center space-y-4">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-orange/10 border border-orange/20 text-orange text-xs font-semibold backdrop-blur-md">
-              <span className="w-1.5 h-1.5 rounded-full bg-orange animate-pulse" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-orange/10 border border-orange/20 text-orange text-xs font-medium backdrop-blur-md">
+              <span className="w-1.5 h-1.5 rounded-full bg-orange" />
               <span>Verified Outstation Packages</span>
             </div>
 
-            <h1 className="font-extrabold text-3xl sm:text-5xl lg:text-6xl text-charcoal dark:text-white tracking-tight leading-[1.12]">
+            <h1 className="font-heading font-bold text-3xl sm:text-4xl lg:text-5xl text-charcoal dark:text-white tracking-tight leading-tight">
               Tour Packages
             </h1>
 
-            <p className="text-sm sm:text-lg text-slate-600 dark:text-slate-300 font-medium max-w-2xl mx-auto leading-relaxed">
-              Handpicked tour packages for your perfect getaway with private commercial vehicles & expert hill drivers.
+            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 font-normal max-w-2xl mx-auto leading-relaxed">
+              Handpicked holiday packages for your getaway with private commercial vehicles & expert hill drivers.
             </p>
           </div>
 
@@ -327,7 +346,7 @@ export default function TourPackages() {
           <div className="relative z-10 max-w-4xl mx-auto mt-8 sm:mt-10">
             <form
               onSubmit={handleSearch}
-              className="bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] rounded-3xl p-3 sm:p-4 shadow-xl shadow-slate-900/5 dark:shadow-2xl grid grid-cols-1 sm:grid-cols-12 gap-3 items-center"
+              className="bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] rounded-2xl p-3 sm:p-4 shadow-sm grid grid-cols-1 sm:grid-cols-12 gap-3 items-center"
             >
               {/* Destination Field */}
               <div className="sm:col-span-6 p-2 sm:p-2.5 rounded-2xl bg-[#F5F7FA] dark:bg-[#0A1420] border border-[#E2E8F0] dark:border-[#1E2E42] flex items-center gap-3">
@@ -507,9 +526,9 @@ export default function TourPackages() {
                   <motion.div
                     key={pkg.id}
                     layout
-                    whileHover={{ y: -5 }}
-                    transition={{ duration: 0.25 }}
-                    className="group bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] hover:border-orange/50 dark:hover:border-orange/50 rounded-3xl overflow-hidden shadow-sm hover:shadow-xl hover:shadow-slate-900/5 dark:hover:shadow-black/50 transition-all flex flex-col justify-between"
+                    whileHover={{ y: -3 }}
+                    transition={{ duration: 0.2 }}
+                    className="group bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] hover:border-orange/50 dark:hover:border-orange/50 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
                   >
                     {/* Card Top Image Container */}
                     <div className="relative h-52 sm:h-56 overflow-hidden">

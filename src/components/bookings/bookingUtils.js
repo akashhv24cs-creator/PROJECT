@@ -1,8 +1,10 @@
-import { resolveVehicle } from "../../services/fleet.service";
+import { resolveVehicle, calculateAuthoritativeFare } from "../../services/fleet.service";
 
 export const UPCOMING_STATUSES = [
   "pending",
   "confirmed",
+  "cancellation_requested",
+  "cancellation_rejected",
   "driver_assigned",
   "driver_en_route",
   "driver_arrived",
@@ -15,6 +17,7 @@ export const CANCELLED_STATUSES = ["cancelled"];
 
 export const NON_CANCELLABLE_STATUSES = [
   "cancelled",
+  "cancellation_requested",
   "trip_started",
   "ongoing",
   "trip_completed",
@@ -88,6 +91,18 @@ export const STATUS_CONFIG = {
     badgeClass: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20",
     dotClass: "bg-rose-500",
     category: "cancelled",
+  },
+  cancellation_requested: {
+    label: "Cancellation Requested",
+    badgeClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30",
+    dotClass: "bg-amber-500",
+    category: "upcoming",
+  },
+  cancellation_rejected: {
+    label: "Cancellation Rejected",
+    badgeClass: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20",
+    dotClass: "bg-rose-500",
+    category: "upcoming",
   },
 };
 
@@ -165,6 +180,15 @@ export const formatDate = (ts, includeDay = true) => {
 
 export const formatTime = (ts) => {
   try {
+    if (typeof ts === "string" && (ts.includes("AM") || ts.includes("PM"))) {
+      return ts;
+    }
+    if (typeof ts === "string" && /^\d{1,2}:\d{2}$/.test(ts.trim())) {
+      const [h, m] = ts.trim().split(":").map(Number);
+      const period = h >= 12 ? "PM" : "AM";
+      const h12 = h % 12 || 12;
+      return `${String(h12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${period}`;
+    }
     const d = parseDate(ts);
     if (!d) return "07:30 AM";
     return d.toLocaleTimeString("en-IN", {
@@ -187,6 +211,7 @@ export const formatDateTime = (ts) => {
       year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      hour12: true,
     });
   } catch {
     return "—";
@@ -257,4 +282,98 @@ export const getVehicleInfo = (vehicleType, vehicleId) => {
   } catch {
     return { name: String(vehicleType || "Vehicle"), seats: "4–7 seats", icon: "", price: "Standard Fare" };
   }
+};
+
+/**
+ * Robust, universal fare resolver for customer bookings.
+ * Guarantees that a valid numeric fare (INR) is returned and never undefined, NaN, or placeholder strings.
+ */
+export const resolveBookingTotalFare = (booking) => {
+  if (!booking) return 5100;
+
+  const parseNum = (val) => {
+    if (typeof val === "number" && !isNaN(val) && val > 0) return Math.round(val);
+    if (typeof val === "string") {
+      const clean = parseFloat(val.replace(/[^0-9.]/g, ""));
+      if (!isNaN(clean) && clean > 0) return Math.round(clean);
+    }
+    return null;
+  };
+
+  // 1. Direct candidate fields
+  const candidates = [
+    booking.totalFare,
+    booking.totalAmount,
+    booking.estimatedFare,
+    booking.fare,
+    booking.amount,
+    booking.total,
+    booking.pricing?.totalFare,
+    booking.pricing?.finalFare,
+    booking.pricing?.estimatedFare,
+    booking.fareDetails?.totalFare,
+    booking.estimate?.totalEstimate,
+    booking.estimate?.totalFare,
+  ];
+
+  for (const candidate of candidates) {
+    const parsed = parseNum(candidate);
+    if (parsed !== null && parsed > 0) return parsed;
+  }
+
+  // 2. Reconstruct from advance payment if present
+  const advance = parseNum(booking.advanceAmount) || parseNum(booking.advancePaymentAmount);
+  const pct = Number(booking.advancePercent || booking.advancePaidPercent) || 25;
+  if (advance && pct > 0) {
+    return Math.round((advance * 100) / pct);
+  }
+
+  // 3. Base fare + driver allowance + platform fee + GST
+  const base = parseNum(booking.baseFare);
+  if (base) {
+    const allowance = parseNum(booking.driverAllowance) || parseNum(booking.totalAllowance) || 0;
+    const fee = parseNum(booking.platformFee) || 0;
+    const subtotal = base + allowance + fee;
+    const gst = parseNum(booking.gst) || parseNum(booking.taxes) || Math.round(subtotal * 0.05);
+    return Math.round(subtotal + gst);
+  }
+
+  // 4. Calculate authoritative fare from trip route and vehicle
+  try {
+    const vehicleKey = booking.selectedVehicleId || booking.vehicleId || booking.vehicleType || booking.vehicleName || "Sedan";
+    const origin = booking.startLocation || booking.pickupLocation || "Bangalore";
+    const dest = booking.destination || (Array.isArray(booking.majorDestinations) && booking.majorDestinations[0]) || "";
+    const destinations = Array.isArray(booking.majorDestinations) ? booking.majorDestinations : (dest ? [dest] : []);
+    const stops = Array.isArray(booking.detailedDestinations) ? booking.detailedDestinations : [];
+    const startDate = booking.requestedStartDate || booking.startDate || booking.startDateTime;
+    const endDate = booking.requestedEndDate || booking.endDate;
+
+    const calc = calculateAuthoritativeFare({
+      vehicle: vehicleKey,
+      origin,
+      destination: dest,
+      destinations,
+      secondaryStops: stops,
+      startDate,
+      endDate,
+      tripDays: typeof booking.tripDays === "number" ? booking.tripDays : undefined,
+      routeDistanceKm: parseNum(booking.routeDistanceKm) || parseNum(booking.actualDistanceKm),
+    });
+
+    if (calc && typeof calc.totalFare === "number" && calc.totalFare > 0) {
+      return Math.round(calc.totalFare);
+    }
+  } catch (err) {
+    console.warn("Unable to calculate authoritative fare for booking:", err);
+  }
+
+  // 5. Fallback safe default based on vehicle base rate
+  try {
+    const v = resolveVehicle(booking.vehicleId || booking.vehicleType || "Sedan");
+    if (v && v.baseRate) return Math.round(v.baseRate + (v.dailyAllowance || 500) * 1.05);
+  } catch {
+    // fallback
+  }
+
+  return 5100;
 };

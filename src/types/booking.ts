@@ -78,6 +78,17 @@ export interface SanitizedBooking {
   cancellationReason?: string;
   cancellationDetails?: string;
   cancellationBracket?: string;
+  cancellation?: {
+    status?: string;
+    reason?: string;
+    details?: string;
+    requestedAt?: any;
+    requestedBy?: string;
+    reviewedAt?: any;
+    reviewedBy?: string;
+    adminRemarks?: string;
+  };
+  previousStatus?: string;
   deductionAmount?: number;
   cancellationPolicy?: any;
   refundStatus?: string;
@@ -193,6 +204,7 @@ export interface CreateBookingParams {
   advanceFare?: number;
   balanceDue?: number;
   remainingBalance?: number;
+  idempotencyKey?: string;
   baseFare?: number;
   baseVehicleFare?: number;
   driverAllowance?: number;

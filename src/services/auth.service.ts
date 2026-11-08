@@ -44,14 +44,14 @@ declare global {
  * Clears and resets the active RecaptchaVerifier instance
  */
 export const clearRecaptcha = (): void => {
-  console.log("🔵 CLEARING reCAPTCHA...");
+  console.log("[Auth] Clearing reCAPTCHA...");
 
   if (typeof window !== "undefined" && window.recaptchaVerifier) {
     try {
       window.recaptchaVerifier.clear();
-      console.log("✅ window.recaptchaVerifier cleared");
+      console.log("[Auth] window.recaptchaVerifier cleared");
     } catch (e) {
-      console.warn("⚠️ Error clearing window.recaptchaVerifier:", e);
+      console.warn("[Auth] Error clearing window.recaptchaVerifier:", e);
     }
     window.recaptchaVerifier = null;
   }
@@ -59,9 +59,9 @@ export const clearRecaptcha = (): void => {
   if (activeRecaptchaVerifier) {
     try {
       activeRecaptchaVerifier.clear();
-      console.log("✅ activeRecaptchaVerifier cleared");
+      console.log("[Auth] activeRecaptchaVerifier cleared");
     } catch (e) {
-      console.warn("⚠️ Error clearing activeRecaptchaVerifier:", e);
+      console.warn("[Auth] Error clearing activeRecaptchaVerifier:", e);
     }
     activeRecaptchaVerifier = null;
   }
@@ -77,11 +77,11 @@ export const clearRecaptcha = (): void => {
       container.innerHTML = "";
       container.style.display = "none"; // Hide to prevent reuse
       container.style.display = "block"; // Reset display
-      console.log("✅ reCAPTCHA container cleared");
+      console.log("[Auth] reCAPTCHA container cleared");
     }
   }
 
-  console.log("✅ reCAPTCHA fully cleared");
+  console.log("[Auth] reCAPTCHA fully cleared");
 };
 
 if (typeof window !== "undefined") {
@@ -92,28 +92,28 @@ if (typeof window !== "undefined") {
  * Initializes Firebase RecaptchaVerifier attached to recaptcha-container element
  */
 export const initRecaptcha = (containerId: string = "recaptcha-container"): RecaptchaVerifier => {
-  console.log("🟡 INITIALIZING reCAPTCHA...");
+  console.log("[Auth] Initializing reCAPTCHA...");
 
   // 1. If already initialized and valid, return it
   if (typeof window !== "undefined" && window.recaptchaVerifier) {
-    console.log("ℹ️ window.recaptchaVerifier already exists, returning existing");
+    console.log("[Auth] window.recaptchaVerifier already exists, returning existing");
     return window.recaptchaVerifier;
   }
 
   if (activeRecaptchaVerifier) {
-    console.log("ℹ️ activeRecaptchaVerifier already exists, returning existing");
+    console.log("[Auth] activeRecaptchaVerifier already exists, returning existing");
     return activeRecaptchaVerifier;
   }
 
   // 2. Check container exists
   const containerEl = document.getElementById(containerId);
   if (!containerEl) {
-    console.error("❌ Container not found:", containerId);
+    console.error("[Auth] Container not found:", containerId);
     throw new Error(`reCAPTCHA target container #${containerId} not found in DOM.`);
   }
 
   // 3. Clear residual state COMPLETELY
-  console.log("🧹 Clearing container residual HTML...");
+  console.log("[Auth] Clearing container residual HTML...");
   while (containerEl.firstChild) {
     containerEl.removeChild(containerEl.firstChild);
   }
@@ -123,19 +123,19 @@ export const initRecaptcha = (containerId: string = "recaptcha-container"): Reca
   containerEl.style.display = "block";
 
   // 5. Create NEW verifier
-  console.log("🆕 Creating NEW RecaptchaVerifier instance...");
+  console.log("[Auth] Creating new RecaptchaVerifier instance...");
   try {
     const verifier = new RecaptchaVerifier(auth, containerId, {
       size: "invisible",
       callback: () => {
-        console.log("✅ reCAPTCHA solved");
+        console.log("[Auth] reCAPTCHA solved");
       },
       "expired-callback": () => {
-        console.log("⚠️ reCAPTCHA expired - clearing");
+        console.log("[Auth] reCAPTCHA expired - clearing");
         clearRecaptcha();
       },
       "error-callback": () => {
-        console.error("❌ reCAPTCHA error - clearing");
+        console.error("[Auth] reCAPTCHA error - clearing");
         clearRecaptcha();
       },
     });
@@ -145,10 +145,10 @@ export const initRecaptcha = (containerId: string = "recaptcha-container"): Reca
       window.recaptchaVerifier = verifier;
     }
 
-    console.log("✅ reCAPTCHA initialized successfully");
+    console.log("[Auth] reCAPTCHA initialized successfully");
     return verifier;
   } catch (err: any) {
-    console.error("❌ Error creating RecaptchaVerifier:", err.message);
+    console.error("[Auth] Error creating RecaptchaVerifier:", err.message);
     clearRecaptcha();
     throw err;
   }

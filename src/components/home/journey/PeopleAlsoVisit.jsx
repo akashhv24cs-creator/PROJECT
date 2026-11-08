@@ -22,7 +22,6 @@ export default function PeopleAlsoVisit({
     <div className={`space-y-3 ${className}`}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-orange text-sm">✨</span>
           <h4 className="font-heading font-extrabold text-sm sm:text-base text-charcoal dark:text-white uppercase tracking-wider">
             People Also Visit Around {destination.name}
           </h4>
@@ -56,7 +55,7 @@ export default function PeopleAlsoVisit({
 
                 {stop.distance && (
                   <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-white font-mono text-[9px] font-semibold">
-                    📍 {stop.distance}
+                    {stop.distance}
                   </span>
                 )}
 
@@ -82,7 +81,7 @@ export default function PeopleAlsoVisit({
                       : "bg-[#F8FAFC] dark:bg-[#07111F] hover:bg-orange hover:text-white text-slate-700 dark:text-slate-200 border border-[#E2E8F0] dark:border-[#1E2E42]"
                   }`}
                 >
-                  <span>{isAdded ? "✓ Added to Trip" : "+ Add Stop"}</span>
+                  <span>{isAdded ? "Added to Trip" : "+ Add Stop"}</span>
                 </button>
               </div>
             </motion.div>

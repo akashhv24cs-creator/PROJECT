@@ -17,7 +17,7 @@ const THEME_KEY = "zenera_theme";
  * Returns initial theme from localStorage or system preference
  */
 const getInitialTheme = (): Theme => {
-  if (typeof window === "undefined") return "dark";
+  if (typeof window === "undefined") return "light";
 
   try {
     const saved = localStorage.getItem(THEME_KEY) as Theme | null;
@@ -27,7 +27,7 @@ const getInitialTheme = (): Theme => {
     const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     return prefersDark ? "dark" : "light";
   } catch (e) {
-    return "dark";
+    return "light";
   }
 };
 
@@ -40,11 +40,15 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (newTheme === "dark") {
       root.classList.add("dark");
       root.classList.remove("light");
+      root.setAttribute("data-theme", "dark");
       document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#07111F");
+      document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.setAttribute("content", "black-translucent");
     } else {
       root.classList.add("light");
       root.classList.remove("dark");
+      root.setAttribute("data-theme", "light");
       document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#FFFBF7");
+      document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.setAttribute("content", "default");
     }
   };
 
@@ -56,9 +60,15 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
     const handleChange = (e: MediaQueryListEvent) => {
-      const saved = localStorage.getItem(THEME_KEY);
-      if (!saved) {
-        setThemeState(e.matches ? "dark" : "light");
+      try {
+        const saved = localStorage.getItem(THEME_KEY);
+        if (!saved) {
+          const sysTheme = e.matches ? "dark" : "light";
+          setThemeState(sysTheme);
+          applyTheme(sysTheme);
+        }
+      } catch (err) {
+        // Ignore localStorage error
       }
     };
 
@@ -68,6 +78,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const setTheme = (newTheme: Theme) => {
     setThemeState(newTheme);
+    applyTheme(newTheme);
     try {
       localStorage.setItem(THEME_KEY, newTheme);
     } catch (e) {

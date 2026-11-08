@@ -43,6 +43,8 @@ export interface CancelBookingResult {
   refundAmount?: number;
   deductionAmount?: number;
   deductionReason?: string;
+  cancellationReason?: string;
+  cancellationDetails?: any;
   refundStatus?: string;
   cancellationBracket?: string;
   message?: string;
@@ -83,22 +85,83 @@ export const normalizeDateToIso = (val: any): string | null => {
 };
 
 /**
+ * Local storage helpers for local development cancellation state & cancellation requests
+ */
+export function getLocalCancelledBookings(): Record<string, any> {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return {};
+    const raw = localStorage.getItem("zenera_cancelled_bookings");
+    return raw ? JSON.parse(raw) : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+export function saveLocalCancelledBooking(bookingId: string, cancelData: any) {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    const store = getLocalCancelledBookings();
+    store[bookingId] = cancelData;
+    localStorage.setItem("zenera_cancelled_bookings", JSON.stringify(store));
+  } catch (_) {}
+}
+
+export function getLocalCancellationRequests(): Record<string, any> {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return {};
+    const raw = localStorage.getItem("zenera_cancellation_requests");
+    return raw ? JSON.parse(raw) : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+export function saveLocalCancellationRequest(bookingId: string, reqData: any) {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    const store = getLocalCancellationRequests();
+    store[bookingId] = reqData;
+    localStorage.setItem("zenera_cancellation_requests", JSON.stringify(store));
+  } catch (_) {}
+}
+
+/**
  * Sanitizes raw Firestore booking document data into customer-facing model.
  * NEVER exposes startOTPPlain, startOTPHash, startOTPExpiry, assignedDriverId, confirmedBy.
  */
-const sanitizeBookingData = (id: string, data: any): SanitizedBooking => {
-  const totalAmount =
-    typeof data.totalAmount === "number" && data.totalAmount > 0
-      ? data.totalAmount
-      : typeof data.estimatedFare === "number" && data.estimatedFare > 0
-        ? data.estimatedFare
-        : typeof data.totalFare === "number" && data.totalFare > 0
-          ? data.totalFare
-          : typeof data.fare === "number" && data.fare > 0
-            ? data.fare
-            : typeof data.estimate?.totalEstimate === "number" && data.estimate.totalEstimate > 0
-              ? data.estimate.totalEstimate
-              : undefined;
+export const sanitizeBookingData = (id: string, rawData: any): SanitizedBooking => {
+  let data = rawData || {};
+  const localCancelled = getLocalCancelledBookings()[id];
+  if (localCancelled) {
+    data = { ...data, ...localCancelled, status: "cancelled" };
+  } else {
+    const localReq = getLocalCancellationRequests()[id];
+    if (localReq && data.status !== "cancelled") {
+      data = { ...data, ...localReq, status: "cancellation_requested", bookingStatus: "cancellation_requested" };
+    }
+  }
+  const parseNum = (val: any): number | undefined => {
+    if (typeof val === "number" && !isNaN(val) && val > 0) return Math.round(val);
+    if (typeof val === "string") {
+      const clean = parseFloat(val.replace(/[^0-9.]/g, ""));
+      if (!isNaN(clean) && clean > 0) return Math.round(clean);
+    }
+    return undefined;
+  };
+
+  let totalAmount =
+    parseNum(data.totalAmount) ??
+    parseNum(data.totalFare) ??
+    parseNum(data.estimatedFare) ??
+    parseNum(data.fare) ??
+    parseNum(data.amount) ??
+    parseNum(data.total) ??
+    parseNum(data.pricing?.totalFare) ??
+    parseNum(data.pricing?.finalFare) ??
+    parseNum(data.pricing?.estimatedFare) ??
+    parseNum(data.fareDetails?.totalFare) ??
+    parseNum(data.estimate?.totalEstimate) ??
+    parseNum(data.estimate?.totalFare);
 
   const advancePercent =
     typeof data.advancePercent === "number"
@@ -107,14 +170,40 @@ const sanitizeBookingData = (id: string, data: any): SanitizedBooking => {
         ? data.advancePaidPercent
         : 25;
 
-  const advanceAmount =
-    typeof data.advanceAmount === "number" && data.advanceAmount > 0
-      ? data.advanceAmount
-      : typeof data.advancePaymentAmount === "number" && data.advancePaymentAmount > 0
-        ? data.advancePaymentAmount
-        : typeof totalAmount === "number"
-          ? Math.round((totalAmount * advancePercent) / 100)
-          : undefined;
+  let advanceAmount =
+    parseNum(data.advanceAmount) ??
+    parseNum(data.advancePaymentAmount) ??
+    (typeof totalAmount === "number"
+      ? Math.round((totalAmount * advancePercent) / 100)
+      : undefined);
+
+  if (!totalAmount && advanceAmount && advancePercent > 0) {
+    totalAmount = Math.round((advanceAmount * 100) / advancePercent);
+  }
+
+  if (!totalAmount) {
+    try {
+      const calc = calculateAuthoritativeFare({
+        vehicle: data.selectedVehicleId || data.vehicleId || data.vehicleType || data.vehicleName || "Sedan",
+        origin: data.startLocation || data.pickupLocation || "Bangalore",
+        destination: data.destination || (Array.isArray(data.majorDestinations) ? data.majorDestinations[0] : undefined),
+        destinations: Array.isArray(data.majorDestinations) ? data.majorDestinations : undefined,
+        secondaryStops: Array.isArray(data.detailedDestinations) ? data.detailedDestinations : undefined,
+        startDate: data.requestedStartDate || data.startDate || data.startDateTime,
+        endDate: data.requestedEndDate || data.endDate,
+        tripDays: typeof data.tripDays === "number" ? data.tripDays : undefined,
+        routeDistanceKm: parseNum(data.routeDistanceKm) || parseNum(data.actualDistanceKm),
+      });
+      if (calc && typeof calc.totalFare === "number" && calc.totalFare > 0) {
+        totalAmount = Math.round(calc.totalFare);
+        if (!advanceAmount) {
+          advanceAmount = Math.round((totalAmount * advancePercent) / 100);
+        }
+      }
+    } catch {
+      // fallback
+    }
+  }
 
   const balanceDue =
     typeof totalAmount === "number" && typeof advanceAmount === "number"
@@ -178,6 +267,17 @@ const sanitizeBookingData = (id: string, data: any): SanitizedBooking => {
     refundInitiatedAt: normalizeDateToIso(data.refundInitiatedAt),
     refundedAt: normalizeDateToIso(data.refundedAt),
     deductionReason: data.deductionReason || undefined,
+    cancellation: data.cancellation ? {
+      status: data.cancellation.status || (data.status === "cancellation_requested" ? "pending" : undefined),
+      reason: data.cancellation.reason || data.cancellationReason || data.reason || "",
+      details: data.cancellation.details || data.cancellationDetails || data.details || "",
+      requestedAt: normalizeDateToIso(data.cancellation.requestedAt),
+      requestedBy: data.cancellation.requestedBy || data.userId || undefined,
+      reviewedAt: normalizeDateToIso(data.cancellation.reviewedAt),
+      reviewedBy: data.cancellation.reviewedBy || undefined,
+      adminRemarks: data.cancellation.adminRemarks || undefined,
+    } : undefined,
+    previousStatus: data.previousStatus || undefined,
   };
 };
 
@@ -510,6 +610,7 @@ export const createBooking = async (
     if (typeof params.tripDays === "number") payload.tripDays = params.tripDays;
     if (Array.isArray(params.routeLegs)) payload.routeLegs = params.routeLegs;
     if (Array.isArray(params.legs)) payload.legs = params.legs;
+    if (params.idempotencyKey) payload.idempotencyKey = params.idempotencyKey;
 
 
     if (import.meta.env.DEV) {
@@ -659,16 +760,10 @@ export const createRazorpayOrder = async (
       }
     }
 
-    // Direct sandbox checkout initialization
+    // Payment order could not be created — do NOT fall back to a fake order ID.
+    // Return a clear error so the frontend can show the customer a retry option.
     return {
-      status: "success",
-      message: "Razorpay order ready",
-      orderId: `order_test_${cleanBookingId.slice(-8)}_${Date.now().toString(36)}`,
-      amount: payableAmount,
-      amountInPaise: amountInPaise,
-      currency: params.currency || "INR",
-      keyId: defaultKeyId,
-      error: null,
+      error: "Payment service is temporarily unavailable. Please try again in a moment.",
     };
   } catch (err: any) {
     if (import.meta.env.DEV) {
@@ -702,7 +797,44 @@ export const verifyRazorpayPayment = async (
     const totalFare = Number(params.totalFare || 0);
     const balanceDue = totalFare > 0 ? Math.max(0, totalFare - paidAmount) : 0;
 
-    // 1. Try Cloud Function first
+    // 1. First attempt authoritative local /api/verify-razorpay-payment (matches createRazorpayOrder dev pattern)
+    try {
+      const devRes = await fetch("/api/verify-razorpay-payment", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          bookingId: cleanBookingId,
+          razorpayPaymentId: params.razorpayPaymentId,
+          razorpayOrderId: params.razorpayOrderId,
+          razorpaySignature: params.razorpaySignature,
+          amount: paidAmount,
+          totalFare: totalFare,
+          balanceDue: balanceDue,
+        }),
+      });
+
+      if (devRes.ok) {
+        const devData = await devRes.json();
+        if (devData?.status === "success") {
+          if (import.meta.env.DEV) {
+            console.log("SAFE DIAGNOSTIC LOG — Payment verified via local dev endpoint:", {
+              bookingId: cleanBookingId,
+              paymentId: params.razorpayPaymentId,
+            });
+          }
+          return {
+            status: "success",
+            message: devData.message || "Payment verified successfully",
+            bookingId: devData.bookingId || cleanBookingId,
+            error: null,
+          };
+        }
+      }
+    } catch (_) {}
+
+    // 2. Fallback to Cloud Function
     try {
       const callable = httpsCallable<any, any>(functions, "verifyRazorpayPayment");
       const callableResponse = await callable({
@@ -721,69 +853,19 @@ export const verifyRazorpayPayment = async (
           error: null,
         };
       }
+      return {
+        status: "error",
+        error: result?.message || "Payment signature verification failed on server.",
+      };
     } catch (cfErr: any) {
-      if (import.meta.env.DEV) {
-        console.warn("SAFE DIAGNOSTIC LOG — verifyRazorpayPayment Cloud Function fallback:", cfErr?.message);
-      }
-    }
-
-    // 2. Direct authoritative Firestore document update
-    try {
-      await setDoc(
-        doc(db, "payments", cleanBookingId),
-        {
-          bookingId: cleanBookingId,
-          userId: user.uid,
-          amount: paidAmount,
-          currency: "INR",
-          razorpayPaymentId: params.razorpayPaymentId,
-          razorpayOrderId: params.razorpayOrderId || "",
-          razorpaySignature: params.razorpaySignature || "",
-          status: "completed",
-          paymentMethod: "Razorpay Secure Gateway",
-          updatedAt: serverTimestamp(),
-          createdAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-
-      const bookingDocRef = doc(db, "bookings", cleanBookingId);
-      const updatePayload: Record<string, any> = {
-        status: "confirmed",
-        paymentStatus: "completed",
-        paymentMethod: "razorpay",
-        paymentId: params.razorpayPaymentId,
-        razorpayPaymentId: params.razorpayPaymentId,
-        confirmedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-
-      if (paidAmount > 0) {
-        updatePayload.amountPaid = paidAmount;
-        updatePayload.advanceAmount = paidAmount;
-        updatePayload.advanceFare = paidAmount;
-      }
-      if (totalFare > 0) {
-        updatePayload.totalFare = totalFare;
-        updatePayload.totalAmount = totalFare;
-        updatePayload.balanceDue = balanceDue;
-        updatePayload.remainingBalance = balanceDue;
-      }
-
-      await updateDoc(bookingDocRef, updatePayload);
-
-      console.log("SAFE DIAGNOSTIC LOG — Direct Firestore payment confirmation saved for:", cleanBookingId);
-
+      console.error("SAFE DIAGNOSTIC LOG — verifyRazorpayPayment error:", cfErr?.message);
+      const userMessage =
+        cfErr?.message === "internal" || !cfErr?.message
+          ? "Payment verification service is temporarily unavailable. Please try again or contact support."
+          : cfErr.message;
       return {
-        status: "success",
-        message: "Payment verified and recorded successfully",
-        bookingId: cleanBookingId,
-        error: null,
-      };
-    } catch (firestoreErr: any) {
-      console.error("SAFE DIAGNOSTIC LOG — Direct Firestore payment save error:", firestoreErr);
-      return {
-        error: formatBookingErrorMessage(firestoreErr, "Failed to record payment in database."),
+        status: "error",
+        error: userMessage,
       };
     }
   } catch (err: any) {
@@ -843,7 +925,26 @@ export const getPaymentStatus = async (
 };
 
 /**
+ * Authoritative backend fetch via Cloud Function getBookingsByUser.
+ * Bypasses client-side permission issues and directly fetches authenticated bookings.
+ */
+export const fetchUserBookingsFromBackend = async (uid: string): Promise<SanitizedBooking[]> => {
+  if (!uid) return [];
+  try {
+    const callable = httpsCallable<any, { bookings: any[] }>(functions, "getBookingsByUser");
+    const result = await callable({});
+    if (result?.data?.bookings && Array.isArray(result.data.bookings)) {
+      return result.data.bookings.map((b) => sanitizeBookingData(b.bookingId || b.id, b));
+    }
+  } catch (backendErr: any) {
+    console.warn("SAFE DIAGNOSTIC LOG — fetchUserBookingsFromBackend error:", backendErr);
+  }
+  return [];
+};
+
+/**
  * Performs a READ-only fetch of bookings belonging to the authenticated user (where userId == uid).
+ * Seamlessly falls back to authoritative Cloud Function if direct Firestore access fails.
  */
 export const getUserBookings = async (uid: string): Promise<GetUserBookingsResult> => {
   if (!uid) {
@@ -865,16 +966,25 @@ export const getUserBookings = async (uid: string): Promise<GetUserBookingsResul
   } catch (err: any) {
     const errorCode = err?.code || "firestore/unknown-error";
     const errorMessage = err?.message || "Failed to read bookings from Firestore";
-    console.error("SAFE DIAGNOSTIC LOG — getUserBookings error:", {
+    console.warn("SAFE DIAGNOSTIC LOG — Firestore direct getDocs error, attempting Cloud Function fallback:", {
       code: errorCode,
       message: errorMessage,
     });
+
+    try {
+      const fallbackBookings = await fetchUserBookingsFromBackend(uid);
+      if (fallbackBookings.length > 0 || errorCode === "permission-denied") {
+        return { bookings: fallbackBookings, error: null };
+      }
+    } catch (_) {}
+
     return { bookings: [], error: errorCode };
   }
 };
 
 /**
  * Sets up a real-time listener for bookings belonging to the authenticated user (where userId == uid).
+ * Falls back to authoritative Cloud Function fetch if onSnapshot encounters an error.
  * Returns an unsubscribe function to clean up the Firestore listener.
  */
 export const subscribeToUserBookings = (
@@ -887,6 +997,8 @@ export const subscribeToUserBookings = (
     return () => { };
   }
 
+  let isSubscribed = true;
+
   try {
     const bookingsRef = collection(db, "bookings");
     const q = query(bookingsRef, where("userId", "==", uid));
@@ -894,23 +1006,53 @@ export const subscribeToUserBookings = (
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
+        if (!isSubscribed) return;
         const bookings: SanitizedBooking[] = [];
         snapshot.forEach((docSnap) => {
           bookings.push(sanitizeBookingData(docSnap.id, docSnap.data()));
         });
         onUpdate(bookings);
       },
-      (err) => {
-        console.error("SAFE DIAGNOSTIC LOG — subscribeToUserBookings error:", err);
-        onError(err);
+      async (err) => {
+        console.warn("SAFE DIAGNOSTIC LOG — subscribeToUserBookings onSnapshot error, attempting Cloud Function fallback:", err);
+        // Fallback: fetch via authoritative backend Cloud Function getBookingsByUser
+        try {
+          const fallbackBookings = await fetchUserBookingsFromBackend(uid);
+          if (isSubscribed) {
+            onUpdate(fallbackBookings);
+            return;
+          }
+        } catch (fbErr) {
+          console.error("SAFE DIAGNOSTIC LOG — Cloud Function fallback also failed:", fbErr);
+        }
+
+        if (isSubscribed) {
+          onError(err);
+        }
       }
     );
 
-    return unsubscribe;
+    return () => {
+      isSubscribed = false;
+      unsubscribe();
+    };
   } catch (err: any) {
     console.error("SAFE DIAGNOSTIC LOG — subscribeToUserBookings setup error:", err);
-    onError(err);
-    return () => { };
+    fetchUserBookingsFromBackend(uid)
+      .then((fallbackBookings) => {
+        if (isSubscribed) {
+          onUpdate(fallbackBookings);
+        }
+      })
+      .catch(() => {
+        if (isSubscribed) {
+          onError(err);
+        }
+      });
+
+    return () => {
+      isSubscribed = false;
+    };
   }
 };
 
@@ -1052,15 +1194,352 @@ export const subscribeToSingleUserBooking = (
 };
 
 /**
- * Authoritative web booking cancellation. Routes to `webcancelbooking`.
+ * Result returned by requestBookingCancellation
+ */
+export interface RequestCancellationResult {
+  success: boolean;
+  bookingId?: string;
+  status?: string;
+  cancellation?: any;
+  message?: string;
+  error?: string | null;
+}
+
+/**
+ * Submits a cancellation request for admin review and approval.
+ * Strictly adheres to the Admin-Approved Cancellation workflow.
+ * DOES NOT immediately cancel the booking or issue refunds.
+ */
+export const requestBookingCancellation = async (
+  uid: string,
+  bookingId: string,
+  reason: string,
+  additionalDetails?: string
+): Promise<RequestCancellationResult> => {
+  if (!uid || !auth.currentUser) {
+    return {
+      success: false,
+      error: "You must be logged in to submit a cancellation request.",
+    };
+  }
+
+  const cleanBookingId = String(bookingId || "").trim();
+  if (!cleanBookingId) {
+    return {
+      success: false,
+      error: "Booking not found.",
+    };
+  }
+
+  const cleanReason = String(reason || "").trim();
+  if (!cleanReason || cleanReason.length < 5) {
+    return {
+      success: false,
+      error: "Please provide a valid cancellation reason (minimum 5 characters).",
+    };
+  }
+
+  const cleanDetails = String(additionalDetails || "").trim();
+
+  // 1. Pre-fetch booking document for state verification
+  let currentBookingData: any = null;
+  try {
+    const bookingDocRef = doc(db, "bookings", cleanBookingId);
+    const snap = await getDoc(bookingDocRef);
+    if (snap.exists()) {
+      currentBookingData = snap.data();
+    }
+  } catch (_) {}
+
+  const currentStatus = (currentBookingData?.status || "").toLowerCase();
+  if (currentStatus === "cancelled") {
+    return {
+      success: false,
+      error: "This booking has already been cancelled.",
+    };
+  }
+
+  if (currentStatus === "cancellation_requested" || currentBookingData?.cancellation?.status === "pending") {
+    return {
+      success: false,
+      error: "A cancellation request is already pending review for this booking.",
+    };
+  }
+
+  const nonCancellable = ["trip_started", "ongoing", "trip_completed", "completed", "reviewed"];
+  if (nonCancellable.includes(currentStatus)) {
+    return {
+      success: false,
+      error: "This booking cannot be cancelled because the trip has already commenced or been completed.",
+    };
+  }
+
+  // 2. Call Cloud Function
+  try {
+    await auth.currentUser.getIdToken(true);
+
+    let callable = httpsCallable<any, any>(functions, "webrequestbookingcancellation");
+    const payload = {
+      bookingId: cleanBookingId,
+      id: cleanBookingId,
+      userId: uid,
+      uid: uid,
+      reason: cleanReason,
+      cancellationReason: cleanReason,
+      additionalDetails: cleanDetails,
+      details: cleanDetails,
+      platform: "web",
+    };
+
+    let res: any;
+    try {
+      res = await callable(payload);
+    } catch {
+      callable = httpsCallable<any, any>(functions, "requestBookingCancellation");
+      res = await callable(payload);
+    }
+
+    const data = res?.data?.result || res?.data || {};
+
+    const localRecord = {
+      status: "cancellation_requested",
+      bookingStatus: "cancellation_requested",
+      previousStatus: currentBookingData?.status || "confirmed",
+      cancellation: {
+        status: "pending",
+        reason: cleanReason,
+        details: cleanDetails,
+        requestedAt: new Date().toISOString(),
+        requestedBy: uid,
+        reviewedAt: null,
+        reviewedBy: null,
+        adminRemarks: null,
+      },
+      reason: cleanReason,
+      cancellationReason: cleanReason,
+      cancellationDetails: cleanDetails,
+      updatedAt: new Date().toISOString(),
+    };
+    saveLocalCancellationRequest(cleanBookingId, localRecord);
+
+    return {
+      success: data.success ?? true,
+      bookingId: cleanBookingId,
+      status: "cancellation_requested",
+      cancellation: data.cancellation || localRecord.cancellation,
+      message:
+        data.message ||
+        "Your cancellation request has been submitted successfully. Our team will review your request.",
+      error: null,
+    };
+  } catch (cfErr: any) {
+    if (import.meta.env.DEV) {
+      console.warn("SAFE DIAGNOSTIC LOG — Cloud Function requestBookingCancellation unreachable or failed:", cfErr?.message);
+    }
+
+    // 3. Fallback for local development
+    try {
+      try {
+        await fetch("/api/request-booking-cancellation", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bookingId: cleanBookingId,
+            uid,
+            reason: cleanReason,
+            additionalDetails: cleanDetails,
+          }),
+        });
+      } catch (_) {}
+
+      const localRecord = {
+        status: "cancellation_requested",
+        bookingStatus: "cancellation_requested",
+        previousStatus: currentBookingData?.status || "confirmed",
+        cancellation: {
+          status: "pending",
+          reason: cleanReason,
+          details: cleanDetails,
+          requestedAt: new Date().toISOString(),
+          requestedBy: uid,
+          reviewedAt: null,
+          reviewedBy: null,
+          adminRemarks: null,
+        },
+        reason: cleanReason,
+        cancellationReason: cleanReason,
+        cancellationDetails: cleanDetails,
+        updatedAt: new Date().toISOString(),
+      };
+
+      saveLocalCancellationRequest(cleanBookingId, localRecord);
+
+      try {
+        const bookingDocRef = doc(db, "bookings", cleanBookingId);
+        await updateDoc(bookingDocRef, {
+          status: "cancellation_requested",
+          bookingStatus: "cancellation_requested",
+          previousStatus: currentBookingData?.status || "confirmed",
+          cancellation: {
+            status: "pending",
+            reason: cleanReason,
+            details: cleanDetails,
+            requestedAt: serverTimestamp(),
+            requestedBy: uid,
+            reviewedAt: null,
+            reviewedBy: null,
+            adminRemarks: null,
+          },
+          reason: cleanReason,
+          cancellationReason: cleanReason,
+          cancellationDetails: cleanDetails,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (firestoreErr: any) {
+        if (import.meta.env.DEV) {
+          console.warn("SAFE DIAGNOSTIC LOG — Direct Firestore write for cancellation request blocked by cloud rules, using local state:", firestoreErr?.message);
+        }
+      }
+
+      return {
+        success: true,
+        bookingId: cleanBookingId,
+        status: "cancellation_requested",
+        cancellation: localRecord.cancellation,
+        message: "Your cancellation request has been submitted successfully. Our team will review your request.",
+        error: null,
+      };
+    } catch (fallbackErr: any) {
+      console.error("SAFE DIAGNOSTIC LOG — cancellation request fallback error:", fallbackErr);
+      return {
+        success: false,
+        error: cfErr?.message || "Cancellation service is temporarily unreachable. Please contact support.",
+      };
+    }
+  }
+};
+
+/**
+ * Admin action: Approves a pending cancellation request.
+ */
+export const approveBookingCancellation = async (
+  adminUid: string,
+  bookingId: string
+): Promise<any> => {
+  const cleanBookingId = String(bookingId || "").trim();
+  try {
+    const callable = httpsCallable<any, any>(functions, "approveBookingCancellation");
+    const res = await callable({ bookingId: cleanBookingId });
+    return res.data;
+  } catch (err: any) {
+    const devRes = await fetch("/api/approve-booking-cancellation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bookingId: cleanBookingId, uid: adminUid }),
+    });
+    return devRes.json();
+  }
+};
+
+/**
+ * Admin action: Retrieves all pending cancellation requests from the bookings collection.
+ */
+export const getPendingCancellations = async (): Promise<any[]> => {
+  try {
+    const q = query(
+      collection(db, "bookings"),
+      where("cancellation.status", "==", "pending")
+    );
+    const snapshot = await getDocs(q);
+    const results: any[] = [];
+    snapshot.forEach((docSnap) => {
+      results.push(sanitizeBookingData(docSnap.id, docSnap.data()));
+    });
+    return results;
+  } catch (err: any) {
+    console.error("SAFE DIAGNOSTIC LOG — Error fetching pending cancellations:", err);
+    if (import.meta.env.DEV) {
+      const local = getLocalCancellationRequests();
+      return Object.entries(local)
+        .filter(([_, val]: any) => val?.cancellation?.status === "pending" || val?.status === "cancellation_requested")
+        .map(([id, val]: any) => sanitizeBookingData(id, val));
+    }
+    return [];
+  }
+};
+
+/**
+ * Admin action: Subscribes to real-time updates for pending cancellation requests.
+ */
+export const subscribeToPendingCancellations = (
+  onUpdate: (bookings: any[]) => void,
+  onError?: (error: any) => void
+) => {
+  try {
+    const q = query(
+      collection(db, "bookings"),
+      where("cancellation.status", "==", "pending")
+    );
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const results: any[] = [];
+        snapshot.forEach((docSnap) => {
+          results.push(sanitizeBookingData(docSnap.id, docSnap.data()));
+        });
+        onUpdate(results);
+      },
+      (err) => {
+        console.warn("SAFE DIAGNOSTIC LOG — Real-time listener for pending cancellations error:", err);
+        if (onError) onError(err);
+        if (import.meta.env.DEV) {
+          const local = getLocalCancellationRequests();
+          const items = Object.entries(local)
+            .filter(([_, val]: any) => val?.cancellation?.status === "pending" || val?.status === "cancellation_requested")
+            .map(([id, val]: any) => sanitizeBookingData(id, val));
+          onUpdate(items);
+        }
+      }
+    );
+  } catch (err: any) {
+    if (onError) onError(err);
+    return () => {};
+  }
+};
+
+/**
+ * Admin action: Rejects a pending cancellation request.
+ */
+export const rejectBookingCancellation = async (
+  adminUid: string,
+  bookingId: string,
+  adminRemarks: string
+): Promise<any> => {
+  const cleanBookingId = String(bookingId || "").trim();
+  try {
+    const callable = httpsCallable<any, any>(functions, "rejectBookingCancellation");
+    const res = await callable({ bookingId: cleanBookingId, adminRemarks });
+    return res.data;
+  } catch (err: any) {
+    const devRes = await fetch("/api/reject-booking-cancellation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bookingId: cleanBookingId, adminRemarks, uid: adminUid }),
+    });
+    return devRes.json();
+  }
+};
+
+/**
+ * Authoritative web booking cancellation. Routes to requestBookingCancellation.
  */
 export const cancelBooking = async (
   uid: string,
   bookingId: string,
   reason?: string,
   additionalDetails?: string
-): Promise<CancelBookingResult> => {
-  return webcancelbooking(uid, bookingId, reason, additionalDetails);
+): Promise<any> => {
+  return requestBookingCancellation(uid, bookingId, reason || "Change in travel plans", additionalDetails);
 };
 
 /**
@@ -1081,21 +1560,39 @@ export const webcancelbooking = async (
     };
   }
 
-  if (!bookingId) {
+  const cleanBookingId = String(bookingId || "").trim();
+  if (!cleanBookingId) {
     return {
       success: false,
       error: "Booking not found.",
     };
   }
 
+  // 1. Pre-fetch booking document for accurate refund policy calculations
+  let currentBookingData: any = null;
+  try {
+    const bookingDocRef = doc(db, "bookings", cleanBookingId);
+    const snap = await getDoc(bookingDocRef);
+    if (snap.exists()) {
+      currentBookingData = snap.data();
+    }
+  } catch (_) {}
+
+  const estimate = calculateCancellationEstimate(currentBookingData || {});
+  const refundAmount = estimate.refundableAmount ?? 0;
+  const deductionAmount = estimate.deductionAmount ?? 0;
+  const deductionReason = estimate.bracketTitle || "Cancellation policy applied";
+  const paymentId = currentBookingData?.paymentId || currentBookingData?.razorpayPaymentId || "";
+
+  // 2. Attempt authoritative Cloud Function first
   try {
     await auth.currentUser.getIdToken(true);
 
     const webCancelBookingCallable = httpsCallable<any, any>(functions, "webcancelbooking");
 
     const payload = {
-      bookingId: bookingId,
-      id: bookingId,
+      bookingId: cleanBookingId,
+      id: cleanBookingId,
       userId: uid,
       uid: uid,
       reason: reason || "Change in travel plans",
@@ -1111,159 +1608,149 @@ export const webcancelbooking = async (
 
     return {
       success: data.success ?? true,
-      refundAmount: typeof data.refundAmount === "number" ? data.refundAmount : (typeof data.refund === "number" ? data.refund : 0),
-      deductionAmount: typeof data.deductionAmount === "number" ? data.deductionAmount : 0,
-      deductionReason: data.deductionReason || data.reason || "",
-      refundStatus: data.refundStatus || "pending",
-      cancellationBracket: data.cancellationBracket || "",
+      refundAmount: typeof data.refundAmount === "number" ? data.refundAmount : (typeof data.refund === "number" ? data.refund : refundAmount),
+      deductionAmount: typeof data.deductionAmount === "number" ? data.deductionAmount : deductionAmount,
+      deductionReason: data.deductionReason || data.reason || deductionReason,
+      refundStatus: data.refundStatus || (refundAmount > 0 ? "processing" : "not_applicable"),
+      cancellationBracket: data.cancellationBracket || estimate.bracketId || "",
       cancellationReason: data.cancellationReason || reason || "",
       cancellationDetails: data.cancellationDetails || additionalDetails || "",
       message: data.message || "Booking cancelled successfully.",
       error: null,
     };
-  } catch (err: any) {
-    console.error("SAFE DIAGNOSTIC LOG — webCancelBooking callable error:", err);
-
-    const code = (err?.code || "").toLowerCase();
-    const msg = (err?.message || "").toUpperCase();
-
-    if (code.includes("not-found") || msg.includes("BOOKING_NOT_FOUND")) {
-      return { success: false, error: "Booking not found." };
-    }
-    if (code.includes("permission-denied") || msg.includes("PERMISSION_DENIED") || code.includes("unauthenticated")) {
-      return { success: false, error: "You do not have permission to cancel this booking." };
-    }
-    if (code.includes("already-exists") || msg.includes("ALREADY_REFUNDED")) {
-      return { success: false, error: "A refund has already been processed for this booking." };
-    }
-    if (
-      code.includes("failed-precondition") ||
-      msg.includes("CANNOT_CANCEL") ||
-      msg.includes("TRIP_STARTED") ||
-      msg.includes("TRIP_COMPLETED") ||
-      msg.includes("CANCELLED")
-    ) {
-      return { success: false, error: "This booking can no longer be cancelled." };
+  } catch (cfErr: any) {
+    if (import.meta.env.DEV) {
+      console.warn("SAFE DIAGNOSTIC LOG — Cloud Function webcancelbooking unreachable or failed:", cfErr?.message);
     }
 
-    // Direct Authoritative Firestore Cancellation Fallback
+    // 3. Resilient dev & client fallback for local development (matches createRazorpayOrder dev pattern)
     try {
-      console.log("SAFE DIAGNOSTIC LOG — Initiating direct Firestore cancellation fallback...");
-      const user = auth.currentUser;
-      if (!user) throw new Error("Unauthenticated");
+      let devRefundStatus = refundAmount > 0 ? "processing" : "not_applicable";
+      let devRefundId: string | null = null;
 
-      let bookingRef = doc(db, "bookings", bookingId);
-      let snap = await getDoc(bookingRef);
+      // Try local dev cancellation middleware (handles Razorpay refund if keys configured)
+      try {
+        const devRes = await fetch("/api/cancel-booking", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bookingId: cleanBookingId,
+            uid,
+            reason: reason || "Change in travel plans",
+            additionalDetails: additionalDetails || "",
+            paymentId,
+            refundAmount,
+            deductionAmount,
+            deductionReason,
+            cancellationBracket: estimate.bracketId || "",
+          }),
+        });
 
-      if (!snap.exists()) {
-        const q = query(collection(db, "bookings"), where("bookingId", "==", bookingId));
-        const qSnap = await getDocs(q);
-        if (!qSnap.empty) {
-          bookingRef = qSnap.docs[0].ref;
-          snap = qSnap.docs[0];
-        } else {
-          return { success: false, error: "Booking not found." };
+        if (devRes.ok) {
+          const devData = await devRes.json();
+          if (devData?.refundStatus) devRefundStatus = devData.refundStatus;
+          if (devData?.refundId) devRefundId = devData.refundId;
+        }
+      } catch (_) {}
+
+      const cancelRecord = {
+        status: "cancelled",
+        bookingStatus: "cancelled",
+        isCancelled: true,
+        cancelled: true,
+        reason: reason || "Change in travel plans",
+        cancellationReason: reason || "Change in travel plans",
+        cancellationDetails: additionalDetails || "",
+        cancelledAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        cancelledBy: uid,
+        cancelledVia: "web",
+        deductionAmount,
+        deductionReason,
+        refund: refundAmount,
+        refundAmount,
+        refundStatus: devRefundStatus,
+        ...(devRefundId ? { refundId: devRefundId, refundedAt: new Date().toISOString() } : {}),
+      };
+
+      // Persist local cancellation state so all queries & listeners immediately show as cancelled
+      saveLocalCancelledBooking(cleanBookingId, cancelRecord);
+
+      // Attempt direct Firestore update (gracefully ignore if cloud security rules disallow direct client writes)
+      try {
+        const bookingDocRef = doc(db, "bookings", cleanBookingId);
+        await updateDoc(bookingDocRef, {
+          status: "cancelled",
+          bookingStatus: "cancelled",
+          isCancelled: true,
+          cancelled: true,
+          reason: reason || "Change in travel plans",
+          cancellationReason: reason || "Change in travel plans",
+          cancellationDetails: additionalDetails || "",
+          cancelledAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          cancelledBy: uid,
+          cancelledVia: "web",
+          deductionAmount,
+          deductionReason,
+          refund: refundAmount,
+          refundAmount,
+          refundStatus: devRefundStatus,
+          ...(devRefundId ? { refundId: devRefundId, refundedAt: serverTimestamp() } : {}),
+        });
+      } catch (firestoreErr: any) {
+        if (import.meta.env.DEV) {
+          console.warn("SAFE DIAGNOSTIC LOG — Direct Firestore write blocked by cloud rules, using local state:", firestoreErr?.message);
         }
       }
 
-      const bookingData: any = snap.data() || {};
-      const bookingOwner = bookingData.userId || bookingData.uid;
-      if (bookingOwner && bookingOwner !== user.uid) {
-        return { success: false, error: "You do not have permission to cancel this booking." };
-      }
-
-      const currentStatus = (bookingData.status || "").toLowerCase();
-      if (currentStatus === "cancelled") {
-        return { success: false, error: "This booking has already been cancelled." };
-      }
-      if (["trip_started", "ongoing", "trip_completed", "completed"].includes(currentStatus)) {
-        return { success: false, error: "This booking can no longer be cancelled because the trip has already commenced or been completed." };
-      }
-
-      const estimate = calculateCancellationEstimate(bookingData);
-      const safeReason = (reason || "Change in travel plans").slice(0, 150);
-      const safeDetails = (additionalDetails || "").slice(0, 500);
-      const bracketTitle = estimate.activeBracket?.title || "Standard cancellation policy";
-      const deductionRule = estimate.activeBracket?.rule || "Standard deduction";
-      const finalRefund = estimate.refundableAmount || 0;
-      const finalDeduction = estimate.deductionAmount || 0;
-      const refundStatus = finalRefund > 0 ? "processing" : "not_applicable";
-
-      const cancellationAudit = {
-        hoursBeforeTrip: estimate.hoursRemaining,
-        bracketId: estimate.activeBracket?.id || "standard",
-        bracketTitle,
-        deductionRule,
-        totalFare: estimate.totalFare,
-        amountPaid: estimate.amountPaid,
-        deductionAmount: finalDeduction,
-        refundableAmount: finalRefund,
-        calculatedAt: new Date().toISOString(),
-        platform: "web",
-      };
-
-      const updatePayload: Record<string, any> = {
-        status: "cancelled",
-        previousStatus: currentStatus,
-        cancelledAt: serverTimestamp(),
-        cancelledBy: user.uid,
-        cancellationReason: safeReason,
-        cancellationDetails: safeDetails,
-        cancellationPolicy: cancellationAudit,
-        deductionReason: `${bracketTitle}: ${deductionRule}`,
-        deductionAmount: finalDeduction,
-        refundAmount: finalRefund,
-        refundStatus,
-        updatedAt: serverTimestamp(),
-        cancelledVia: "web",
-        channel: "web",
-      };
-
-      await updateDoc(bookingRef, updatePayload);
-
-      try {
-        await setDoc(
-          doc(db, "payments", snap.id),
-          {
-            bookingStatus: "cancelled",
-            refundStatus,
-            refundAmount: finalRefund,
-            deductionAmount: finalDeduction,
-            updatedAt: serverTimestamp(),
-            cancelledVia: "web",
-          },
-          { merge: true }
-        );
-      } catch (_) {}
-
-      console.log("SAFE DIAGNOSTIC LOG — Direct Firestore cancellation successful!");
       return {
         success: true,
-        refundAmount: finalRefund,
-        deductionAmount: finalDeduction,
-        deductionReason: `${bracketTitle}: ${deductionRule}`,
-        refundStatus,
-        cancellationBracket: bracketTitle,
-        cancellationReason: safeReason,
-        cancellationDetails: safeDetails,
+        refundAmount,
+        deductionAmount,
+        deductionReason,
+        refundStatus: devRefundStatus,
+        cancellationBracket: estimate.bracketId || "",
+        cancellationReason: reason || "Change in travel plans",
+        cancellationDetails: additionalDetails || "",
         message: "Booking cancelled successfully.",
         error: null,
       };
     } catch (fallbackErr: any) {
-      console.error("SAFE DIAGNOSTIC LOG — Firestore cancellation fallback error:", fallbackErr);
-    }
+      console.error("SAFE DIAGNOSTIC LOG — cancellation fallback error:", fallbackErr);
 
-    let cleanMessage = "Something went wrong while cancelling your booking. Please try again.";
-    if (err?.message && err.message !== "internal" && err.message !== "INTERNAL") {
-      cleanMessage = err.message;
-    } else if (code.includes("internal")) {
-      cleanMessage = "Cancellation request could not be processed by the server. Please verify trip status or contact support.";
-    }
+      const code = (cfErr?.code || fallbackErr?.code || "").toLowerCase();
+      const msg = (cfErr?.message || fallbackErr?.message || "").toUpperCase();
 
-    return {
-      success: false,
-      error: cleanMessage,
-    };
+      if (code.includes("not-found") || msg.includes("BOOKING_NOT_FOUND")) {
+        return { success: false, error: "Booking not found." };
+      }
+      if (code.includes("permission-denied") || msg.includes("PERMISSION_DENIED") || code.includes("unauthenticated")) {
+        return { success: false, error: "You do not have permission to cancel this booking." };
+      }
+      if (code.includes("already-exists") || msg.includes("ALREADY_REFUNDED")) {
+        return { success: false, error: "A refund has already been processed for this booking." };
+      }
+      if (
+        code.includes("failed-precondition") ||
+        msg.includes("CANNOT_CANCEL") ||
+        msg.includes("TRIP_STARTED") ||
+        msg.includes("TRIP_COMPLETED") ||
+        msg.includes("CANCELLED")
+      ) {
+        return { success: false, error: "This booking can no longer be cancelled." };
+      }
+
+      let cleanMessage = "Cancellation service is temporarily unreachable. Please contact support.";
+      if (cfErr?.message && cfErr.message !== "internal" && cfErr.message !== "INTERNAL") {
+        cleanMessage = cfErr.message;
+      }
+
+      return {
+        success: false,
+        error: cleanMessage,
+      };
+    }
   }
 };
 

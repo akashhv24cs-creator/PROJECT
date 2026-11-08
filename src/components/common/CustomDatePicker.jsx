@@ -179,22 +179,12 @@ export default function CustomDatePicker({
           type="button"
           id={id}
           onClick={() => setIsOpen((prev) => !prev)}
-          className={`w-full bg-[#F5F7FA] dark:bg-[#0A1420] border rounded-xl pl-10 pr-4 py-3.5 text-left text-xs sm:text-sm font-medium transition-all duration-150 flex items-center justify-between cursor-pointer select-none relative ${
+          className={`w-full bg-[#F5F7FA] dark:bg-[#0A1420] border rounded-xl px-4 py-3.5 text-left text-xs sm:text-sm font-medium transition-all duration-150 flex items-center justify-between cursor-pointer select-none relative ${
             isOpen
               ? "border-orange ring-2 ring-orange/20 shadow-lg bg-white dark:bg-[#0E1A29]"
               : "border-slate-200 dark:border-slate-800/80 hover:border-orange/50"
           }`}
         >
-          {/* Left Orange Calendar Icon */}
-          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-orange">
-            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-              <line x1="16" y1="2" x2="16" y2="6" />
-              <line x1="8" y1="2" x2="8" y2="6" />
-              <line x1="3" y1="10" x2="21" y2="10" />
-            </svg>
-          </div>
-
           <span className={value ? "text-charcoal dark:text-white font-semibold" : "text-slate-400 dark:text-slate-500"}>
             {value ? formatDisplay(value) : placeholder}
           </span>
