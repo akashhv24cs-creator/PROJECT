@@ -1,25 +1,27 @@
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { TOUR_PACKAGES } from "../../data/packages.js";
+import { usePackages } from "../../services/package.service.js";
 
 const CATEGORIES = ["All", "Hill Stations", "Nature", "Heritage", "Beach"];
 
 export default function TourPackages() {
   const navigate = useNavigate();
+  const { packages } = usePackages();
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [activeModalPackage, setActiveModalPackage] = useState(null);
 
   // Single source of truth with robust case-insensitive filtering
   const filteredPackages = useMemo(() => {
     const norm = (selectedCategory || "").toLowerCase().trim();
+    const list = packages || [];
     if (!norm || norm === "all") {
-      return TOUR_PACKAGES;
+      return list;
     }
-    return TOUR_PACKAGES.filter(
+    return list.filter(
       (p) => (p.category || "").toLowerCase().trim() === norm
     );
-  }, [selectedCategory]);
+  }, [packages, selectedCategory]);
 
   const handleBookPackage = (pkg) => {
     // Determine default dates based on package duration

@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../hooks/useAuth";
 import { useTheme } from "../context/ThemeContext";
 import { usePageSEO } from "../hooks/usePageSEO";
+import { useWebOTP } from "../hooks/useWebOTP";
 import { formatAuthError, formatPhoneNumber, clearRecaptcha } from "../services/auth.service";
 import { LINKS } from "../../index.js";
 
@@ -46,10 +47,12 @@ export default function Login() {
 
   // Countdown timer for Resend OTP (28 seconds)
   const [timer, setTimer] = useState(28);
+  const [otpSessionKey, setOtpSessionKey] = useState(0);
   const timerRef = useRef(null);
 
-  // Refs for 6 individual OTP input elements
+  // Refs for 6 individual OTP input elements & duplicate-submit guard
   const otpInputRefs = useRef([]);
+  const autoSubmittedOtpRef = useRef("");
 
   useEffect(() => {
     if (step === "otp" && timer > 0) {
@@ -60,14 +63,20 @@ export default function Login() {
     };
   }, [step, timer]);
 
-  // Auto-focus first OTP input when transitioning to OTP step
+  // Auto-focus first OTP input when transitioning to OTP step or resending OTP
   useEffect(() => {
-    if (step === "otp" && otpInputRefs.current[0]) {
-      setTimeout(() => {
-        otpInputRefs.current[0]?.focus();
-      }, 150);
-    }
-  }, [step]);
+    if (step !== "otp") return;
+    let focusTimeout = null;
+    const rafId = requestAnimationFrame(() => {
+      focusTimeout = setTimeout(() => {
+        otpInputRefs.current[0]?.focus({ preventScroll: false });
+      }, 120);
+    });
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (focusTimeout) clearTimeout(focusTimeout);
+    };
+  }, [step, otpSessionKey]);
 
   // Validate 10-digit Indian phone number (starting with 6-9)
   const validatePhone = (num) => {
@@ -113,6 +122,8 @@ export default function Login() {
       setConfirmationResult(result);
       setStep("otp");
       setOtpDigits(["", "", "", "", "", ""]);
+      autoSubmittedOtpRef.current = "";
+      setOtpSessionKey((k) => k + 1);
       setTimer(28);
       setAuthState("idle");
     } catch (err) {
@@ -150,6 +161,8 @@ export default function Login() {
       setConfirmationResult(result);
       setTimer(28);
       setOtpDigits(["", "", "", "", "", ""]);
+      autoSubmittedOtpRef.current = "";
+      setOtpSessionKey((k) => k + 1);
       setAuthState("idle");
       if (otpInputRefs.current[0]) {
         otpInputRefs.current[0].focus();
@@ -167,22 +180,43 @@ export default function Login() {
     }
   };
 
-  // Handle OTP digit box change
+  // Distribute a full 6-digit OTP string across the 6 input boxes
+  const applyFullOtp = useCallback((rawCode) => {
+    const cleanCode = String(rawCode || "").replace(/\D/g, "").slice(0, 6);
+    if (!cleanCode) return;
+
+    setErrorMessage("");
+    setAuthState((prev) => (prev === "error" ? "idle" : prev));
+
+    const nextDigits = ["", "", "", "", "", ""];
+    for (let i = 0; i < 6; i++) {
+      nextDigits[i] = cleanCode[i] || "";
+    }
+    setOtpDigits(nextDigits);
+
+    const focusIndex = Math.min(cleanCode.length, 5);
+    otpInputRefs.current[focusIndex]?.focus();
+  }, []);
+
+  // WebOTP API automatic SMS retrieval on supported browsers (Android Chrome, etc.)
+  useWebOTP({
+    active: step === "otp" && Boolean(confirmationResult) && authState !== "success",
+    sessionKey: otpSessionKey,
+    onReceiveOtp: applyFullOtp,
+  });
+
+  // Handle OTP digit box change (supports single digit, autofill, and paste)
   const handleOtpDigitChange = (index, value) => {
     const cleanVal = value.replace(/\D/g, "");
     if (errorMessage) setErrorMessage("");
     if (authState === "error") setAuthState("idle");
 
-    // Handle full pasted OTP (e.g. 6 digits)
+    // Allow re-auto-submit if the user edits any digit
+    autoSubmittedOtpRef.current = "";
+
+    // Handle full autofilled or pasted OTP (e.g. iOS Safari one-time-code or Chrome autofill)
     if (cleanVal.length > 1) {
-      const pastedDigits = cleanVal.slice(0, 6).split("");
-      const newOtp = [...otpDigits];
-      pastedDigits.forEach((digit, i) => {
-        if (i < 6) newOtp[i] = digit;
-      });
-      setOtpDigits(newOtp);
-      const nextIndex = Math.min(pastedDigits.length, 5);
-      otpInputRefs.current[nextIndex]?.focus();
+      applyFullOtp(cleanVal);
       return;
     }
 
@@ -199,6 +233,7 @@ export default function Login() {
   // Handle OTP key navigation (Backspace, Left/Right arrows)
   const handleOtpKeyDown = (index, e) => {
     if (e.key === "Backspace") {
+      autoSubmittedOtpRef.current = "";
       if (!otpDigits[index] && index > 0) {
         otpInputRefs.current[index - 1]?.focus();
       } else {
@@ -218,56 +253,74 @@ export default function Login() {
     e.preventDefault();
     const pastedData = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
     if (!pastedData) return;
-
-    const newDigits = [...otpDigits];
-    for (let i = 0; i < 6; i++) {
-      newDigits[i] = pastedData[i] || "";
-    }
-    setOtpDigits(newDigits);
-
-    const focusIndex = Math.min(pastedData.length, 5);
-    otpInputRefs.current[focusIndex]?.focus();
+    autoSubmittedOtpRef.current = "";
+    applyFullOtp(pastedData);
   };
 
-  // Handle Verify OTP
+  // Core OTP verification runner (shared by manual submit and auto-verify)
+  const verifyOtpCode = useCallback(
+    async (fullOtp) => {
+      if (authState === "verifying" || authState === "success") return;
+
+      setErrorMessage("");
+
+      if (fullOtp.length !== 6) {
+        setErrorMessage("Please enter the complete 6-digit OTP.");
+        setAuthState("error");
+        return;
+      }
+
+      if (!confirmationResult) {
+        setErrorMessage("Session expired. Please request a new OTP.");
+        setAuthState("error");
+        return;
+      }
+
+      autoSubmittedOtpRef.current = fullOtp;
+      setAuthState("verifying");
+
+      try {
+        await verifyOTP(confirmationResult, fullOtp);
+        setAuthState("success");
+        setTimeout(() => {
+          const returnTarget = redirectPath || "/";
+          navigate(returnTarget, { replace: true });
+        }, 1000);
+      } catch (err) {
+        console.error("Error verifying OTP:", err);
+        setErrorMessage(formatAuthError(err));
+        setAuthState("error");
+      }
+    },
+    [authState, confirmationResult, verifyOTP, redirectPath, navigate]
+  );
+
+  // Handle Verify OTP form submit
   const handleVerifyOTP = async (e) => {
     if (e) e.preventDefault();
-    setErrorMessage("");
-
-    const fullOtp = otpDigits.join("");
-    if (fullOtp.length !== 6) {
-      setErrorMessage("Please enter the complete 6-digit OTP.");
-      setAuthState("error");
-      return;
-    }
-
-    if (!confirmationResult) {
-      setErrorMessage("Session expired. Please request a new OTP.");
-      setAuthState("error");
-      return;
-    }
-
-    setAuthState("verifying");
-
-    try {
-      await verifyOTP(confirmationResult, fullOtp);
-      setAuthState("success");
-      setTimeout(() => {
-        const returnTarget = redirectPath || "/";
-        navigate(returnTarget, { replace: true });
-      }, 1000);
-    } catch (err) {
-      console.error("Error verifying OTP:", err);
-      setErrorMessage(formatAuthError(err));
-      setAuthState("error");
-    }
+    await verifyOtpCode(otpDigits.join(""));
   };
+
+  // Automatically verify once all 6 digits are populated (without duplicate submissions)
+  useEffect(() => {
+    if (step !== "otp") return;
+    const fullOtp = otpDigits.join("");
+    if (
+      fullOtp.length === 6 &&
+      confirmationResult &&
+      authState === "idle" &&
+      autoSubmittedOtpRef.current !== fullOtp
+    ) {
+      verifyOtpCode(fullOtp);
+    }
+  }, [step, otpDigits, confirmationResult, authState, verifyOtpCode]);
 
   // Handle Return to Phone Step
   const handleChangeNumber = () => {
     clearRecaptcha();
     setStep("phone");
     setOtpDigits(["", "", "", "", "", ""]);
+    autoSubmittedOtpRef.current = "";
     setConfirmationResult(null);
     setErrorMessage("");
     setAuthState("idle");
@@ -814,8 +867,9 @@ export default function Login() {
                             ref={(el) => (otpInputRefs.current[index] = el)}
                             type="text"
                             inputMode="numeric"
+                            autoComplete={index === 0 ? "one-time-code" : "off"}
                             pattern="[0-9]*"
-                            maxLength={1}
+                            maxLength={6}
                             value={digit}
                             onChange={(e) => handleOtpDigitChange(index, e.target.value)}
                             onKeyDown={(e) => handleOtpKeyDown(index, e)}

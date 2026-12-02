@@ -101,45 +101,7 @@ export default function AccountSummarySidebar({ stats = {}, statsLoading = false
         </Link>
       </div>
 
-      {/* 2. LOYALTY & REWARDS CARD */}
-      <div className="rounded-3xl border border-[#E2E8F0] dark:border-[#1E2E42] bg-white dark:bg-[#0E1A29] p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#1E2E42]">
-          <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-widest text-orange block">
-              Zenera Club
-            </span>
-            <h4 className="font-extrabold text-base text-charcoal dark:text-white">
-              Loyalty & Perks
-            </h4>
-          </div>
-
-          <div className="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
-            </svg>
-          </div>
-        </div>
-
-        <div className="space-y-2 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="font-extrabold text-charcoal dark:text-white">
-              Tier Status: Explorer
-            </span>
-            <span className="text-orange font-bold">Active</span>
-          </div>
-
-          {/* Micro Progress Bar */}
-          <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-            <div className="h-full bg-gradient-to-r from-orange to-purple-500 w-3/4 rounded-full" />
-          </div>
-
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed pt-1">
-            Enjoy priority chauffeur dispatch, 24/7 dedicated support, and verified sanitized vehicles on every booking.
-          </p>
-        </div>
-      </div>
-
-      {/* 3. 24/7 CONCIERGE & HELP CARD */}
+      {/* 2. 24/7 CONCIERGE & HELP CARD */}
       <div className="rounded-3xl border border-[#E2E8F0] dark:border-[#1E2E42] bg-white dark:bg-[#0E1A29] p-6 shadow-sm space-y-3">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center text-base shrink-0">

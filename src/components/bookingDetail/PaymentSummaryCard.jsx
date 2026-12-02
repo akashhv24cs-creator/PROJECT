@@ -1,51 +1,29 @@
-import { formatDateTime, resolveBookingTotalFare } from "../bookings/bookingUtils";
+import { formatDateTime } from "../bookings/bookingUtils";
+import { resolveBookingFinancials, formatINR } from "../../utils/bookingFinancials";
 
-export default function PaymentSummaryCard({ booking, payments = [], paymentsLoading = false }) {
+export default function PaymentSummaryCard({
+  booking,
+  payments = [],
+  paymentsLoading = false,
+  paymentsError = null,
+}) {
   if (!booking) return null;
 
-  const totalTripFare = resolveBookingTotalFare(booking);
-
-  const totalAmountPaid = payments.reduce((acc, p) => {
-    const status = (p.status || "").toLowerCase();
-    if (status !== "failed" && typeof p.amount === "number") {
-      return acc + p.amount;
-    }
-    return acc;
-  }, 0);
-
-  const advancePercent =
-    booking.advancePaidPercent ||
-    (totalTripFare && totalAmountPaid > 0
-      ? Math.round((totalAmountPaid / totalTripFare) * 100)
-      : 25);
-
-  const balanceDue =
-    totalTripFare !== null ? Math.max(0, totalTripFare - totalAmountPaid) : null;
-
+  const financials = resolveBookingFinancials(booking, payments, paymentsError);
+  const totalTripFare = financials.totalFare;
+  const totalAmountPaid = financials.amountPaid;
+  const advancePercent = financials.advancePercent;
+  const balanceDue = financials.balanceDue;
   const isCancelled = (booking.status || "").toLowerCase() === "cancelled";
 
-  // Check for active refund
-  const refundData = (() => {
-    for (const pmt of payments) {
-      if (pmt.refundStatus || typeof pmt.refundAmount === "number" || pmt.refundedAt) {
-        return {
-          status: pmt.refundStatus || "Processing",
-          amount: pmt.refundAmount || 0,
-          date: pmt.refundedAt || pmt.refundInitiatedAt,
-          reason: pmt.deductionReason,
-        };
+  const refundData = financials.refund
+    ? {
+        status: financials.refund.statusLabel,
+        amount: financials.refund.amount,
+        date: financials.refund.date,
+        reason: financials.refund.reason,
       }
-    }
-    if (booking.refundStatus || typeof booking.refundAmount === "number") {
-      return {
-        status: booking.refundStatus || "Processing",
-        amount: booking.refundAmount || 0,
-        date: booking.refundedAt || booking.cancelledAt,
-        reason: booking.deductionReason,
-      };
-    }
-    return null;
-  })();
+    : null;
 
   return (
     <div className="rounded-3xl border border-[#E2E8F0] dark:border-[#1E2E42] bg-white dark:bg-[#0E1A29] p-5 sm:p-7 shadow-sm space-y-6">
@@ -63,12 +41,14 @@ export default function PaymentSummaryCard({ booking, payments = [], paymentsLoa
 
         <span
           className={`px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider border ${
-            totalAmountPaid > 0
-              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-              : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+            financials.paymentUnavailable
+              ? "bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/20"
+              : typeof totalAmountPaid === "number" && totalAmountPaid > 0
+                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
           }`}
         >
-          {totalAmountPaid > 0 ? "Payment Successful" : "Payment Pending"}
+          {financials.paymentStatusLabel}
         </span>
       </div>
 
@@ -81,7 +61,7 @@ export default function PaymentSummaryCard({ booking, payments = [], paymentsLoa
             Total Package Fare
           </span>
           <div className="font-extrabold font-mono text-xl sm:text-2xl text-charcoal dark:text-white">
-            ₹{totalTripFare.toLocaleString("en-IN")}
+            {formatINR(totalTripFare)}
           </div>
           <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-1">
             Includes all tolls, driver allowance & taxes
@@ -96,10 +76,12 @@ export default function PaymentSummaryCard({ booking, payments = [], paymentsLoa
             </span>
           </div>
           <div className="font-extrabold font-mono text-xl sm:text-2xl text-emerald-600 dark:text-emerald-400">
-            ₹{totalAmountPaid.toLocaleString("en-IN")}
+            {financials.paymentUnavailable ? "Unavailable" : formatINR(totalAmountPaid)}
           </div>
           <span className="text-[11px] text-emerald-600/70 dark:text-emerald-400/70 block mt-1">
-            Verified online via Razorpay
+            {financials.paymentUnavailable
+              ? "Payment record restricted by Firestore rules"
+              : "Verified online via Razorpay"}
           </span>
         </div>
 
@@ -111,7 +93,7 @@ export default function PaymentSummaryCard({ booking, payments = [], paymentsLoa
             </span>
           </div>
           <div className="font-extrabold font-mono text-xl sm:text-2xl text-orange">
-            {balanceDue !== null ? `₹${balanceDue.toLocaleString("en-IN")}` : "—"}
+            {balanceDue !== null ? formatINR(balanceDue) : "Unavailable"}
           </div>
           <span className="text-[11px] text-orange/80 block mt-1">
             Pay to Chauffeur at trip completion

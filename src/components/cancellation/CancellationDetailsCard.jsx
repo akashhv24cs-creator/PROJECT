@@ -1,4 +1,5 @@
-import { formatDate, formatDateTime } from "../bookings/bookingUtils";
+import { formatDateTime } from "../bookings/bookingUtils";
+import { resolveBookingCancellation, formatINR } from "../../utils/bookingFinancials";
 
 export default function CancellationDetailsCard({ booking }) {
   if (!booking) return null;
@@ -6,12 +7,10 @@ export default function CancellationDetailsCard({ booking }) {
   const rawBookingId = booking.bookingId || booking.id || "123456";
   const displayId = `CNCL-${rawBookingId.slice(-6).toUpperCase()}`;
 
-  const cancelDate = booking.cancelledAt || booking.updatedAt || new Date();
-  const cancellationReason =
-    booking.cancellationReason ||
-    booking.deductionReason ||
-    "Customer requested cancellation via web portal";
-  const cancellationDetails = booking.cancellationDetails;
+  const cancellation = resolveBookingCancellation(booking);
+  const cancelDate = cancellation.timestamp;
+  const cancellationReason = cancellation.reason;
+  const cancellationDetails = cancellation.details;
   const policy = booking.cancellationPolicy || {};
   const bracket = booking.cancellationBracket || policy.bracketTitle || policy.deductionRule || booking.deductionReason || "Standard Policy";
 

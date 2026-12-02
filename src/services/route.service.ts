@@ -262,6 +262,154 @@ export function calculatePointToPointRoadDistance(p1: ItineraryPoint | string, p
   return 20;
 }
 
+// In-memory cache for live road routing distances
+const liveRoadDistanceCache = new Map<string, number>();
+
+/**
+ * Computes actual road driving distance between two points asynchronously using:
+ * 1. Live route cache
+ * 2. Curated transit table
+ * 3. OSRM Road Driving API (turn-by-turn road network)
+ * 4. High-accuracy regional road network curvature factor fallback
+ */
+export async function calculatePointToPointRoadDistanceLive(
+  p1: ItineraryPoint | string,
+  p2: ItineraryPoint | string,
+  signal?: AbortSignal
+): Promise<number> {
+  const name1 = typeof p1 === "object" ? p1.name || p1.id || "" : String(p1);
+  const name2 = typeof p2 === "object" ? p2.name || p2.id || "" : String(p2);
+
+  const slug1 = toSlug(name1);
+  const slug2 = toSlug(name2);
+
+  if (!slug1 || !slug2 || slug1 === slug2) {
+    return 0;
+  }
+
+  const cacheKey = `${slug1}->${slug2}`;
+  if (liveRoadDistanceCache.has(cacheKey)) {
+    return liveRoadDistanceCache.get(cacheKey)!;
+  }
+
+  // Check known road distances table first
+  const knownDist = calculatePointToPointRoadDistance(p1, p2);
+  const isDirectTableMatch = KNOWN_ROAD_DISTANCES[`${slug1}-${slug2}`] || KNOWN_ROAD_DISTANCES[`${slug2}-${slug1}`];
+  if (isDirectTableMatch) {
+    liveRoadDistanceCache.set(cacheKey, isDirectTableMatch);
+    return isDirectTableMatch;
+  }
+
+  // Resolve coordinates
+  let coords1 = resolveLocationCoordinates(p1);
+  let coords2 = resolveLocationCoordinates(p2);
+
+  if (!coords1) {
+    try {
+      const { geocodePlace } = await import("./places.service.js");
+      const geo = await geocodePlace(name1);
+      if (geo?.lat && geo?.lng) {
+        coords1 = { lat: geo.lat, lng: geo.lng };
+      }
+    } catch (_) {}
+  }
+
+  if (!coords2) {
+    try {
+      const { geocodePlace } = await import("./places.service.js");
+      const geo = await geocodePlace(name2);
+      if (geo?.lat && geo?.lng) {
+        coords2 = { lat: geo.lat, lng: geo.lng };
+      }
+    } catch (_) {}
+  }
+
+  if (coords1 && coords2) {
+    try {
+      // Query OSRM Driving Engine for authoritative road distance
+      const url = `https://router.project-osrm.org/route/v1/driving/${coords1.lng},${coords1.lat};${coords2.lng},${coords2.lat}?overview=false`;
+      const res = await fetch(url, { signal });
+      if (res.ok) {
+        const data = await res.json();
+        const distMeters = data?.routes?.[0]?.distance;
+        if (typeof distMeters === "number" && distMeters > 0) {
+          const roadKm = Math.round(distMeters / 1000);
+          liveRoadDistanceCache.set(cacheKey, roadKm);
+          liveRoadDistanceCache.set(`${slug2}->${slug1}`, roadKm);
+          return roadKm;
+        }
+      }
+    } catch (err: any) {
+      if (err?.name !== "AbortError") {
+        console.warn("SAFE DIAGNOSTIC — OSRM live routing fallback to geodesic:", err?.message);
+      }
+    }
+
+    // Geodesic curvature fallback
+    const straightLine = haversineDistanceKm(coords1, coords2);
+    const roadKm = Math.max(5, Math.round(straightLine * 1.25));
+    liveRoadDistanceCache.set(cacheKey, roadKm);
+    return roadKm;
+  }
+
+  return knownDist > 0 ? knownDist : 25;
+}
+
+/**
+ * High-level helper to normalize itinerary, compute legs, and road distance asynchronously.
+ */
+export async function calculateAuthoritativeRouteLive(
+  params: BuildItineraryParams,
+  signal?: AbortSignal
+): Promise<RouteCalculationResult> {
+  const rawItinerary = buildOrderedItinerary(params);
+  if (!Array.isArray(rawItinerary) || rawItinerary.length === 0) {
+    return { orderedItinerary: [], legs: [], totalDistanceKm: 0, actualDistanceKm: 0 };
+  }
+
+  const enrichedItinerary: ItineraryPoint[] = rawItinerary.map((pt, idx) => ({
+    ...pt,
+    distanceKm: 0,
+  }));
+
+  if (enrichedItinerary.length === 1) {
+    enrichedItinerary[0].distanceKm = 0;
+    return {
+      orderedItinerary: enrichedItinerary,
+      legs: [],
+      totalDistanceKm: 0,
+      actualDistanceKm: 0,
+    };
+  }
+
+  const legs: RouteLeg[] = [];
+  let totalDistanceKm = 0;
+  enrichedItinerary[0].distanceKm = 0;
+
+  for (let i = 0; i < enrichedItinerary.length - 1; i++) {
+    const from = enrichedItinerary[i];
+    const to = enrichedItinerary[i + 1];
+
+    const legDist = await calculatePointToPointRoadDistanceLive(from, to, signal);
+    legs.push({
+      from: from.name,
+      to: to.name,
+      fromType: from.type,
+      toType: to.type,
+      distanceKm: legDist,
+    });
+    totalDistanceKm += legDist;
+    enrichedItinerary[i + 1].distanceKm = legDist;
+  }
+
+  return {
+    orderedItinerary: enrichedItinerary,
+    legs,
+    totalDistanceKm: Math.round(totalDistanceKm),
+    actualDistanceKm: Math.round(totalDistanceKm),
+  };
+}
+
 /**
  * Builds an authoritative normalized ordered itinerary from diverse user inputs.
  * Preserves user-selected stop order, primary destinations, and return leg.

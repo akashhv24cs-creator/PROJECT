@@ -52,15 +52,11 @@ export default function LogSaleModal({ isOpen, onClose, onBookingCreated }) {
         updatedAt: serverTimestamp(),
       };
 
-      try {
-        await addDoc(collection(db, "bookings"), payload);
-      } catch (firestoreErr) {
-        console.warn("Direct Firestore booking write (using fallback):", firestoreErr?.message);
-      }
+      const docRef = await addDoc(collection(db, "bookings"), payload);
 
       setCreatedBookingCode(bookingCode);
       setStep("success");
-      if (onBookingCreated) onBookingCreated(payload);
+      if (onBookingCreated) onBookingCreated({ id: docRef.id, ...payload });
     } catch (err) {
       console.error("Failed to log sale:", err);
       alert("Failed to save booking. Please try again.");

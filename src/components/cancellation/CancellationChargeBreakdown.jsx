@@ -1,36 +1,17 @@
+import { resolveBookingFinancials, formatINR } from "../../utils/bookingFinancials";
+
 export default function CancellationChargeBreakdown({
   booking,
   payments = [],
+  paymentsError = null,
 }) {
   if (!booking) return null;
 
-  const totalTripFare = booking.totalAmount || booking.estimatedFare || booking.totalFare || 0;
-  const policy = booking.cancellationPolicy || {};
-
-  const totalAmountPaid =
-    policy.amountPaid !== undefined
-      ? policy.amountPaid
-      : payments.reduce((acc, p) => {
-          const status = (p.status || "").toLowerCase();
-          if (status !== "failed" && typeof p.amount === "number") {
-            return acc + p.amount;
-          }
-          return acc;
-        }, booking.amountPaid || booking.advanceAmount || 0);
-
-  const cancellationCharges =
-    policy.deductionAmount !== undefined
-      ? policy.deductionAmount
-      : typeof booking.deductionAmount === "number"
-      ? booking.deductionAmount
-      : Math.max(0, totalAmountPaid - (booking.refundAmount || 0));
-
-  const refundAmount =
-    typeof booking.refundAmount === "number"
-      ? booking.refundAmount
-      : policy.refundableAmount !== undefined
-      ? policy.refundableAmount
-      : Math.max(0, totalAmountPaid - cancellationCharges);
+  const financials = resolveBookingFinancials(booking, payments, paymentsError);
+  const totalTripFare = financials.totalFare;
+  const totalAmountPaid = financials.amountPaid;
+  const refundAmount = financials.refund?.amount ?? null;
+  const cancellationCharges = financials.refund?.deductionAmount ?? null;
 
   return (
     <div className="rounded-3xl border border-[#E2E8F0] dark:border-[#1E2E42] bg-white dark:bg-[#0E1A29] p-6 sm:p-7 shadow-sm space-y-5">
@@ -54,20 +35,24 @@ export default function CancellationChargeBreakdown({
       <div className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
         <div className="flex items-center justify-between p-3 rounded-xl bg-[#F5F7FA] dark:bg-[#152436] border border-[#E2E8F0] dark:border-[#1E2E42]">
           <span>Total Booking Fare</span>
-          <span className="font-mono font-medium">₹{totalTripFare.toLocaleString("en-IN")}</span>
+          <span className="font-mono font-medium">{formatINR(totalTripFare)}</span>
         </div>
 
         <div className="flex items-center justify-between p-3 rounded-xl bg-[#F5F7FA] dark:bg-[#152436] border border-[#E2E8F0] dark:border-[#1E2E42]">
           <span>Advance Deposit Paid Online</span>
           <span className="font-mono font-bold text-charcoal dark:text-white">
-            ₹{totalAmountPaid.toLocaleString("en-IN")}
+            {financials.paymentUnavailable ? "Unavailable (Restricted)" : formatINR(totalAmountPaid)}
           </span>
         </div>
 
         <div className="flex items-center justify-between p-3 rounded-xl bg-[#F5F7FA] dark:bg-[#152436] border border-[#E2E8F0] dark:border-[#1E2E42]">
           <span>Cancellation Charges / Deductions</span>
           <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
-            {cancellationCharges > 0 ? `- ₹${cancellationCharges.toLocaleString("en-IN")}` : "₹0 (Zero Fee)"}
+            {cancellationCharges === null
+              ? "Unavailable"
+              : cancellationCharges > 0
+                ? `- ${formatINR(cancellationCharges)}`
+                : "₹0 (Zero Fee)"}
           </span>
         </div>
 
@@ -78,7 +63,7 @@ export default function CancellationChargeBreakdown({
             <span className="text-[10px] opacity-80">Credited to original source payment method</span>
           </div>
           <span className="font-mono font-extrabold text-xl sm:text-2xl text-emerald-600 dark:text-emerald-400">
-            ₹{refundAmount.toLocaleString("en-IN")}
+            {refundAmount !== null ? formatINR(refundAmount) : "Unavailable"}
           </span>
         </div>
       </div>

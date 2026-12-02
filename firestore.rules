@@ -27,18 +27,12 @@ service cloud.firestore {
       );
     }
     
-    // Check if user is a driver
+    // Check if user is a driver (Authoritative Firebase Auth Custom Claims ONLY)
+    // Firestore user document fields CANNOT independently grant driver access
     function isDriver() {
       return isAuth() && (
         request.auth.token.get('isDriver', false) == true ||
-        request.auth.token.get('role', '') == 'driver' ||
-        (
-          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-          (
-            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isDriver', false) == true ||
-            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'driver'
-          )
-        )
+        request.auth.token.get('role', '') == 'driver'
       );
     }
     
@@ -54,24 +48,26 @@ service cloud.firestore {
       allow write: if isAdmin();
       
       // New users can create their own document with strictly customer-safe fields
-      // CRITICAL HARDENING: Cannot assign themselves isAdmin, isDriver, or role: 'admin'
+      // CRITICAL HARDENING: Cannot assign themselves isAdmin, isDriver, or driver/admin roles
       allow create: if isAuth() && userId == request.auth.uid &&
         request.resource.data.get('isAdmin', false) == false &&
         request.resource.data.get('isDriver', false) == false &&
-        request.resource.data.get('role', 'customer') != 'admin' &&
+        request.resource.data.get('role', 'customer') == 'customer' &&
         request.resource.data.keys().hasOnly([
-          'name', 'email', 'phone', 'profilePicture', 'dateOfBirth',
+          'uid', 'name', 'email', 'phone', 'profilePicture', 'photoURL',
+          'dateOfBirth', 'dob', 'gender', 'preferences', 'fcmToken', 'status',
           'address', 'city', 'state', 'pincode', 'createdAt', 'updatedAt',
           'isAdmin', 'isDriver', 'role'
         ]);
         
       // Existing users can update their profile information
-      // CRITICAL HARDENING: Cannot modify privilege fields (isAdmin, isDriver, role)
+      // CRITICAL HARDENING: Cannot modify privilege fields (isAdmin, isDriver, role) or createdAt
       allow update: if isOwner(userId) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin', 'isDriver', 'role']) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin', 'isDriver', 'role', 'createdAt', 'uid']) &&
         request.resource.data.keys().hasOnly([
-          'name', 'email', 'phone', 'profilePicture', 'dateOfBirth',
-          'address', 'city', 'state', 'pincode', 'updatedAt',
+          'uid', 'name', 'email', 'phone', 'profilePicture', 'photoURL',
+          'dateOfBirth', 'dob', 'gender', 'preferences', 'fcmToken', 'status',
+          'address', 'city', 'state', 'pincode', 'createdAt', 'updatedAt',
           'isAdmin', 'isDriver', 'role'
         ]);
     }
@@ -81,38 +77,65 @@ service cloud.firestore {
     // ============================================================
     
     match /bookings/{bookingId} {
-      // READ: Owner, drivers, or admins can read
+      // READ: Admins, owners, or assigned drivers can read.
+      // Check isAdmin() FIRST and use .get() so documents without userId (e.g. direct sales)
+      // never cause an undefined-property evaluation error before isAdmin() is checked.
       allow read: if isAuth() && (
-        resource.data.userId == request.auth.uid ||
+        isAdmin() ||
         resource.data.get('userId', '') == request.auth.uid ||
         resource.data.get('uid', '') == request.auth.uid ||
         resource.data.get('customerId', '') == request.auth.uid ||
-        isAdmin() ||
-        isDriver()
+        (
+          isDriver() && (
+            resource.data.get('assignedDriverId', '') == request.auth.uid ||
+            resource.data.get('driverId', '') == request.auth.uid
+          )
+        )
       );
       
-      // CREATE: Authenticated users can create (backend validates ownership)
-      allow create: if isAuth() &&
-        request.resource.data.userId == request.auth.uid &&
-        request.resource.data.status == "pending" &&
-        request.resource.data.createdAt == request.time;
+      // CREATE: Strictly prohibited from standard client SDK.
+      // Customer bookings MUST be created authoritatively via the createBooking Cloud Function (Admin SDK).
+      // Only verified administrators (e.g. Operator direct sales in LogSaleModal) can create directly.
+      allow create: if isAdmin();
       
       // UPDATE: Owner can update safe fields, or submit a cancellation request on their own pending/confirmed booking.
       // Direct cancellations and approval/rejection can only be performed by Admin SDK (Cloud Functions) or verified admins.
-      // CRITICAL HARDENING: Financial/refund/pricing fields CANNOT be modified by client during cancellation requests.
+      // CRITICAL HARDENING: Financial, identity, payment, and driver fields CANNOT be modified by client during cancellation requests.
       allow update: if isAuth() && (
         isAdmin() ||
         (
-          isOwner(resource.data.userId) &&
+          isOwner(resource.data.get('userId', '')) &&
           (
+            // Safe profile-only contact fields
             request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['updatedAt', 'customerPhone', 'tripTime', 'time', 'customerName', 'customerEmail']) ||
+              .hasOnly(['updatedAt', 'customerPhone', 'customerName', 'customerEmail']) ||
+            // Trip time modification: permitted ONLY while booking status is pending, unpaid, and has no paymentId
             (
+              request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['updatedAt', 'customerPhone', 'customerName', 'customerEmail', 'tripTime', 'time']) &&
+              resource.data.status == 'pending' &&
+              resource.data.get('paymentStatus', 'pending') == 'pending' &&
+              !('paymentId' in resource.data) &&
+              !('razorpayPaymentId' in resource.data)
+            ) ||
+            // Cancellation request — strict allowlist, size limits, and untamperable server timestamp
+            // Guarded with ('cancellation' in request.resource.data) before reading its fields (Requirement 1)
+            (
+              ('cancellation' in request.resource.data) &&
+              request.resource.data.cancellation is map &&
+              request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'cancellation', 'updatedAt']) &&
               request.resource.data.status == 'cancellation_requested' &&
               resource.data.status in ['pending', 'confirmed'] &&
               request.resource.data.cancellation.status == 'pending' &&
-              !request.resource.data.diff(resource.data).affectedKeys()
-                .hasAny(['totalFare', 'fare', 'pricing', 'paidAmount', 'refund', 'refundAmount', 'refundStatus', 'paymentStatus', 'assignedDriverId'])
+              request.resource.data.cancellation.keys()
+                .hasOnly(['status', 'reason', 'requestedAt', 'details']) &&
+              request.resource.data.cancellation.reason is string &&
+              request.resource.data.cancellation.reason.size() >= 5 &&
+              request.resource.data.cancellation.reason.size() <= 200 &&
+              (!('details' in request.resource.data.cancellation) || (request.resource.data.cancellation.details is string && request.resource.data.cancellation.details.size() <= 500)) &&
+              request.resource.data.cancellation.requestedAt is timestamp &&
+              request.resource.data.cancellation.requestedAt == request.time
             )
           )
         )
@@ -127,13 +150,12 @@ service cloud.firestore {
     // ============================================================
     
     match /payments/{paymentId} {
-      // User can read own payments
+      // User can read their own payments; Admins can read all payments.
+      // Check isAdmin() FIRST and use .get() safely.
       allow read: if isAuth() && (
-        resource == null ||
-        resource.data.userId == request.auth.uid ||
-        isOwner(resource.data.userId) ||
-        isDriver() ||
-        isAdmin()
+        isAdmin() ||
+        resource.data.get('userId', '') == request.auth.uid ||
+        resource.data.get('uid', '') == request.auth.uid
       );
       
       // All payment mutations (create, update) are handled authoritatively by
@@ -146,18 +168,49 @@ service cloud.firestore {
     }
     
     // ============================================================
+    // PAYMENTS REVIEW COLLECTION (Captured funds requiring review)
+    // ============================================================
+    match /payments_review/{reviewId} {
+      // Admin read only; client write strictly denied
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    
+    // ============================================================
     // NOTIFICATIONS COLLECTION
     // ============================================================
     
     match /notifications/{notificationId} {
-      // READ: Users can read their own notifications
+      // READ: Users can read their own non-admin notifications; Admins can read all notifications.
+      // Admin alert notifications (targetRole == 'admin' or documents without matching userId) CANNOT be read by customers.
       allow read: if isAuth() && (
-        resource == null ||
-        resource.data.userId == request.auth.uid ||
-        isAdmin()
+        isAdmin() ||
+        (
+          resource.data.get('targetRole', '') != 'admin' &&
+          resource.data.get('userId', '') == request.auth.uid
+        )
       );
       
-      // WRITE: Only backend (Admin SDK) or admins write notifications
+      // UPDATE: Users can mark their own non-admin notifications as read
+      allow update: if isAuth() && (
+        isAdmin() ||
+        (
+          resource.data.get('targetRole', '') != 'admin' &&
+          resource.data.get('userId', '') == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'status', 'readAt'])
+        )
+      );
+
+      // CREATE / DELETE: Only backend (Admin SDK) or admins
+      allow create, delete: if isAdmin();
+    }
+
+    // ============================================================
+    // TOUR PACKAGES COLLECTION (Public catalog, Admin write)
+    // ============================================================
+
+    match /packages/{packageId} {
+      allow read: if true;
       allow write: if isAdmin();
     }
     
@@ -239,6 +292,17 @@ service cloud.firestore {
       // Secrets collection is never readable from the browser
       allow read: if false;
       allow write: if isAdmin();
+    }
+
+    // ============================================================
+    // IDEMPOTENCY LOCKS & RECONCILIATION (Internal Server State)
+    // ============================================================
+    match /idempotency_locks/{lockId} {
+      allow read, write: if false;
+    }
+
+    match /refund_pending_reconcile/{docId} {
+      allow read, write: if false;
     }
 
     // ============================================================

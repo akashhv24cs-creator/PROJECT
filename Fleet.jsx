@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { useFleetPricing } from "./src/services/fleet.service";
+import { setSelectedFleet } from "./src/services/selectedFleet";
 import VehicleCardImage from "./src/components/fleets/VehicleCardImage";
 
 const fadeUp = {
@@ -84,7 +85,10 @@ export default function Fleet() {
               <motion.div
                 key={v.id || v.name}
                 variants={fadeUp}
-                onClick={() => navigate(`/book?vehicle=${encodeURIComponent(v.name)}`)}
+                onClick={() => {
+                  setSelectedFleet(v);
+                  navigate(`/book?vehicle=${encodeURIComponent(v.name)}`);
+                }}
                 className="relative flex flex-col justify-between p-3.5 sm:p-4 rounded-2xl border border-theme-border bg-theme-card shadow-sm hover:border-orange/60 hover:shadow-md transition-all duration-200 cursor-pointer group hover:-translate-y-0.5"
               >
                 {/* Tag */}

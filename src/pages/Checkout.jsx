@@ -14,6 +14,7 @@ import {
 import { loadRazorpaySDK } from "../services/payment.service";
 import { calculateFareWithGST, validateFareDetails } from "../utils/fareCalculation";
 import { calculateAuthoritativeFare } from "../services/fleet.service";
+import { clearSelectedFleet } from "../services/selectedFleet";
 
 // Modular Checkout Components
 import CheckoutHeader from "../components/checkout/CheckoutHeader";
@@ -207,6 +208,7 @@ export default function CheckoutPage() {
               try {
                 sessionStorage.removeItem("zenera_guest_booking_draft");
                 localStorage.removeItem("zenera_guest_booking_draft");
+                clearSelectedFleet();
                 sessionStorage.setItem(`zenera_checkout_${bId}`, JSON.stringify(canonicalCheckoutData));
               } catch (_) {}
 
@@ -274,6 +276,7 @@ export default function CheckoutPage() {
           try {
             sessionStorage.removeItem("zenera_guest_booking_draft");
             localStorage.removeItem("zenera_guest_booking_draft");
+            clearSelectedFleet();
           } catch (_) {}
           setStatusModalState(null);
           navigate(`/booking/confirmation/${activeBookingId}`, {
@@ -502,32 +505,35 @@ export default function CheckoutPage() {
     return null;
   }, [booking]);
 
+  const parseAmount = (val) => {
+    if (typeof val === "number" && !isNaN(val)) return val;
+    if (typeof val === "string") {
+      const cleaned = Number(val.replace(/[^\d.]/g, ""));
+      return !isNaN(cleaned) ? cleaned : 0;
+    }
+    return 0;
+  };
+
   const totalAmount =
-    (typeof booking?.totalFare === "number" && booking.totalFare > 0)
-      ? booking.totalFare
-      : (typeof booking?.totalAmount === "number" && booking.totalAmount > 0)
-        ? booking.totalAmount
-        : (typeof booking?.estimatedFare === "number" && booking.estimatedFare > 0)
-          ? booking.estimatedFare
-          : (typeof fareDetails?.totalFare === "number" && fareDetails.totalFare > 0)
-            ? fareDetails.totalFare
-            : 0;
+    parseAmount(booking?.totalFare) ||
+    parseAmount(booking?.totalAmount) ||
+    parseAmount(booking?.totalEstimate) ||
+    parseAmount(booking?.estimatedFare) ||
+    parseAmount(booking?.fare) ||
+    parseAmount(booking?.pricing?.totalFare) ||
+    parseAmount(fareDetails?.totalFare) ||
+    0;
 
   const advancePercent =
-    typeof booking?.advancePercent === "number" && booking.advancePercent > 0
-      ? booking.advancePercent
-      : 25;
+    parseAmount(booking?.advancePercent) ||
+    parseAmount(fareDetails?.advancePercent) ||
+    25;
 
   const payableNow =
-    (typeof booking?.advanceAmount === "number" && booking.advanceAmount > 0)
-      ? booking.advanceAmount
-      : (typeof booking?.advanceFare === "number" && booking.advanceFare > 0)
-        ? booking.advanceFare
-        : (typeof fareDetails?.advance === "number" && fareDetails.advance > 0)
-          ? fareDetails.advance
-          : totalAmount > 0
-            ? Math.round((totalAmount * advancePercent) / 100)
-            : 0;
+    parseAmount(booking?.advanceAmount) ||
+    parseAmount(booking?.advanceFare) ||
+    parseAmount(fareDetails?.advance) ||
+    (totalAmount > 0 ? Math.round((totalAmount * advancePercent) / 100) : 0);
 
   // Trigger Razorpay Payment Flow
   const handleInitiatePayment = async (phoneParam) => {
@@ -622,26 +628,26 @@ export default function CheckoutPage() {
         throw new Error(orderResult.error || "Unable to create the payment order. Please try again.");
       }
 
-      if (!orderResult.orderId) {
+      if (!orderResult.orderId && !orderResult.keyId) {
         throw new Error("Payment order could not be created.");
       }
 
       safeStructuredLog("RAZORPAY_ORDER_CREATED", correlationId, {
-        orderId: orderResult.orderId,
+        orderId: orderResult.orderId || "standard_checkout",
         amount: payableNow,
       });
 
       // 2. Prepare Razorpay Checkout Options
       const rzpKey = orderResult.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID;
       if (!rzpKey) {
-        throw new Error("Payment gateway Key ID was not provided by the server. Please check your connection.");
+        throw new Error("Payment gateway Key ID was not provided by the server. Please check your connection or contact support.");
       }
 
       const options = {
         key: rzpKey,
         amount: orderResult.amountInPaise || Math.round(payableNow * 100),
         currency: orderResult.currency || "INR",
-        order_id: orderResult.orderId,
+        ...(orderResult.orderId ? { order_id: orderResult.orderId } : {}),
         name: "Zenera Trips",
         description: `Booking #${activeBookingId.slice(-6).toUpperCase()}`,
         customer_notification: 1,
@@ -656,6 +662,11 @@ export default function CheckoutPage() {
           setStatusModalState("processing");
 
           try {
+            // Strictly require payment ID, order ID, and HMAC signature from Razorpay response
+            if (!response.razorpay_payment_id || !response.razorpay_order_id || !response.razorpay_signature) {
+              throw new Error("Missing required payment credentials from gateway. Both orderId and signature are mandatory.");
+            }
+
             // 3. Verify payment on backend
             const verifyResult = await verifyRazorpayPayment({
               bookingId: activeBookingId,
@@ -694,6 +705,7 @@ export default function CheckoutPage() {
               try {
                 sessionStorage.removeItem("zenera_guest_booking_draft");
                 localStorage.removeItem("zenera_guest_booking_draft");
+                clearSelectedFleet();
               } catch (_) {}
               setStatusModalState(null);
               navigate(`/booking/confirmation/${activeBookingId}`, {

@@ -50,13 +50,13 @@ export default function HomeBookingSection() {
           </motion.p>
         </div>
 
-        {/* Existing Booking Estimator Card */}
+        {/* Existing Booking Estimator Card - Redesigned 2-Column Premium Showcase */}
         <motion.div
           initial={{ opacity: 0, y: 25 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: "-40px" }}
           transition={{ duration: 0.6, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          className="w-full max-w-5xl mx-auto"
+          className="w-full max-w-6xl xl:max-w-7xl mx-auto"
         >
           <HomeFareEstimator />
         </motion.div>

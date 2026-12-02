@@ -1,282 +1,482 @@
-import { useState } from "react";
-import { Filter, Phone, MapPin, IndianRupee, Search, X, Calendar, User, Mail, Car } from "lucide-react";
+import { useState, useMemo } from "react";
+import {
+  Search,
+  Filter,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  MapPin,
+  Calendar,
+  CreditCard,
+  User,
+  Phone,
+  Mail,
+  X,
+  Download,
+  IndianRupee,
+} from "lucide-react";
+import { formatINR, formatDisplayDate } from "../services/adminData.service";
 
-export default function BookingsTab({ bookings = [] }) {
-  const [searchQuery, setSearchQuery] = useState("");
+export default function BookingsTab({
+  bookings = [],
+  onSelectBooking,
+  externalSearch = "",
+}) {
+  const [search, setSearch] = useState(externalSearch);
   const [statusFilter, setStatusFilter] = useState("all");
-  const [selectedBooking, setSelectedBooking] = useState(null);
+  const [paymentFilter, setPaymentFilter] = useState("all");
+  const [sortField, setSortField] = useState("createdAt");
+  const [sortOrder, setSortOrder] = useState("desc");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
-  const sourceColors = {
-    WhatsApp: { bg: "bg-green-100", text: "text-green-800" },
-    Call: { bg: "bg-blue-100", text: "text-blue-800" },
-    "Walk-in": { bg: "bg-purple-100", text: "text-purple-800" },
-    Website: { bg: "bg-orange-100", text: "text-orange-800" },
-    Instagram: { bg: "bg-pink-100", text: "text-pink-800" },
-  };
-
-  const statusConfig = {
-    confirmed: { bg: "bg-emerald-50", text: "text-emerald-700", label: "Confirmed" },
-    pending: { bg: "bg-amber-50", text: "text-amber-700", label: "Pending" },
-    cancellation_requested: { bg: "bg-amber-100", text: "text-amber-800", label: "Cancellation Requested" },
-    cancelled: { bg: "bg-rose-50", text: "text-rose-700", label: "Cancelled" },
-    completed: { bg: "bg-blue-50", text: "text-blue-700", label: "Completed" },
-  };
-
-  const filteredBookings = bookings.filter((b) => {
-    // 1. Status Filter
-    if (statusFilter !== "all") {
-      if (b.status !== statusFilter) return false;
+  // Sync external search from header if updated
+  useMemo(() => {
+    if (externalSearch && externalSearch !== search) {
+      setSearch(externalSearch);
     }
+  }, [externalSearch]);
 
-    // 2. Search Query
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase().trim();
-    const name = (b.customerName || b.contactName || "").toLowerCase();
-    const phone = (b.customerPhone || b.phone || "").toLowerCase();
-    const email = (b.customerEmail || b.email || "").toLowerCase();
-    const code = (b.bookingId || b.id || "").toLowerCase();
-    const dest = (b.destination || (Array.isArray(b.majorDestinations) ? b.majorDestinations.join(" ") : "") || "").toLowerCase();
+  // Filter & Search Logic
+  const filteredBookings = useMemo(() => {
+    return bookings.filter((b) => {
+      // 1. Status Filter
+      if (statusFilter !== "all") {
+        if (statusFilter === "cancellation_requested") {
+          if (b.status !== "cancellation_requested" && b.cancellation?.status !== "pending") return false;
+        } else if (b.status !== statusFilter) {
+          return false;
+        }
+      }
 
-    return name.includes(q) || phone.includes(q) || email.includes(q) || code.includes(q) || dest.includes(q);
-  });
+      // 2. Payment Filter
+      if (paymentFilter !== "all") {
+        if (b.paymentStatus !== paymentFilter) return false;
+      }
+
+      // 3. Search Filter
+      if (!search.trim()) return true;
+      const q = search.toLowerCase().trim();
+      const code = (b.bookingId || b.id || "").toLowerCase();
+      const name = (b.customerName || "").toLowerCase();
+      const phone = (b.customerPhone || "").toLowerCase();
+      const email = (b.customerEmail || "").toLowerCase();
+      const dest = (b.destination || "").toLowerCase();
+      const origin = (b.pickupLocation || "").toLowerCase();
+      const vehicle = (b.selectedVehicle?.name || "").toLowerCase();
+
+      return (
+        code.includes(q) ||
+        name.includes(q) ||
+        phone.includes(q) ||
+        email.includes(q) ||
+        dest.includes(q) ||
+        origin.includes(q) ||
+        vehicle.includes(q)
+      );
+    });
+  }, [bookings, statusFilter, paymentFilter, search]);
+
+  // Sorting
+  const sortedBookings = useMemo(() => {
+    return [...filteredBookings].sort((a, b) => {
+      let valA = a[sortField];
+      let valB = b[sortField];
+
+      if (sortField === "travelDate" || sortField === "createdAt") {
+        valA = new Date(valA || 0).getTime();
+        valB = new Date(valB || 0).getTime();
+      } else if (sortField === "totalFare") {
+        valA = Number(valA || 0);
+        valB = Number(valB || 0);
+      } else if (sortField === "customerName") {
+        valA = String(valA || "").toLowerCase();
+        valB = String(valB || "").toLowerCase();
+      }
+
+      if (valA < valB) return sortOrder === "asc" ? -1 : 1;
+      if (valA > valB) return sortOrder === "asc" ? 1 : -1;
+      return 0;
+    });
+  }, [filteredBookings, sortField, sortOrder]);
+
+  // Pagination
+  const totalPages = Math.ceil(sortedBookings.length / pageSize) || 1;
+  const paginatedBookings = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return sortedBookings.slice(start, start + pageSize);
+  }, [sortedBookings, currentPage, pageSize]);
+
+  const handleSort = (field) => {
+    if (sortField === field) {
+      setSortOrder(sortOrder === "asc" ? "desc" : "asc");
+    } else {
+      setSortField(field);
+      setSortOrder("desc");
+    }
+  };
+
+  const handleExportCSV = () => {
+    const headers = [
+      "Booking ID",
+      "Customer Name",
+      "Phone",
+      "Email",
+      "Origin",
+      "Destination",
+      "Vehicle",
+      "Travel Date",
+      "Fare",
+      "Payment Status",
+      "Status",
+      "Source",
+    ];
+
+    const rows = sortedBookings.map((b) => [
+      `"${b.bookingId || b.id}"`,
+      `"${b.customerName}"`,
+      `"${b.customerPhone}"`,
+      `"${b.customerEmail}"`,
+      `"${b.pickupLocation}"`,
+      `"${b.destination}"`,
+      `"${b.selectedVehicle?.name}"`,
+      `"${b.travelDate || ""}"`,
+      b.totalFare,
+      `"${b.paymentStatus}"`,
+      `"${b.status}"`,
+      `"${b.bookingSource}"`,
+    ]);
+
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `zenera_bookings_${new Date().toISOString().split("T")[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   return (
-    <div className="pb-24">
-      {/* Header */}
-      <section className="bg-white border-b border-[#E0E0E0] px-4 py-4 md:px-6">
-        <div className="max-w-4xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold font-display text-[#2C2C2C]">All Bookings</h2>
-            <p className="text-xs text-[#808080]">Manage customer reservations and trip details in Firestore</p>
-          </div>
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
+      {/* Page Title & Actions */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold font-display text-slate-900 dark:text-white">
+            Reservations Directory
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Real-time Firestore booking logs across Web, Mobile & Direct Channels
+          </p>
+        </div>
 
-          {/* Search bar */}
-          <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 text-[#808080] absolute left-3 top-1/2 -translate-y-1/2" />
+        <button
+          onClick={handleExportCSV}
+          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-2xs self-start sm:self-auto cursor-pointer"
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span>Export CSV</span>
+        </button>
+      </div>
+
+      {/* Filter and Search Bar Card */}
+      <div className="bg-white dark:bg-[#0F172A] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          {/* Search Input */}
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by customer, phone, ID..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[#E0E0E0] bg-[#F7F4F0] text-xs text-[#2C2C2C] focus:outline-none focus:border-[#E87B2C]"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Filter by customer, phone, route, ID..."
+              className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#E87B2C]"
             />
-            {searchQuery && (
+            {search && (
               <button
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#808080] hover:text-[#2C2C2C]"
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
-                <X className="w-3 h-3" />
+                <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
-        </div>
-      </section>
 
-      {/* Filter Tabs */}
-      <section className="bg-white border-b border-[#E0E0E0] px-4 py-2.5">
-        <div className="max-w-4xl mx-auto flex gap-1.5 overflow-x-auto text-xs font-semibold">
+          {/* Payment Status Dropdown */}
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-semibold text-slate-400">Payment:</span>
+            <select
+              value={paymentFilter}
+              onChange={(e) => {
+                setPaymentFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:border-[#E87B2C]"
+            >
+              <option value="all">All Payments</option>
+              <option value="completed">Completed / Paid</option>
+              <option value="pending">Pending Payment</option>
+              <option value="refunded">Refunded</option>
+              <option value="failed">Failed</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Status Filter Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-slate-100 dark:border-slate-800/80 text-xs font-semibold">
           {[
-            { id: "all", label: "All Bookings" },
-            { id: "confirmed", label: "Confirmed" },
-            { id: "pending", label: "Pending" },
-            { id: "cancellation_requested", label: "Cancellation Requests" },
-            { id: "cancelled", label: "Cancelled" },
+            { id: "all", label: "All Bookings", count: bookings.length },
+            { id: "confirmed", label: "Confirmed", count: bookings.filter((b) => b.status === "confirmed").length },
+            { id: "pending", label: "Pending", count: bookings.filter((b) => b.status === "pending").length },
+            { id: "cancellation_requested", label: "Cancellation Requests", count: bookings.filter((b) => b.cancellation?.status === "pending" || b.status === "cancellation_requested").length },
+            { id: "completed", label: "Completed", count: bookings.filter((b) => b.status === "completed").length },
+            { id: "cancelled", label: "Cancelled", count: bookings.filter((b) => b.status === "cancelled").length },
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setStatusFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors cursor-pointer ${
+              onClick={() => {
+                setStatusFilter(tab.id);
+                setCurrentPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                 statusFilter === tab.id
-                  ? "bg-[#E87B2C] text-white"
-                  : "bg-[#F0F0F0] text-[#808080] hover:text-[#2C2C2C]"
+                  ? "bg-[#E87B2C] text-white shadow-xs"
+                  : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
-              {tab.label}
+              <span>{tab.label}</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                  statusFilter === tab.id ? "bg-white/20 text-white" : "bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                {tab.count}
+              </span>
             </button>
           ))}
         </div>
-      </section>
+      </div>
 
-      {/* Stats Bar */}
-      <section className="px-4 py-3 md:px-6 bg-[#F7F4F0] border-b border-[#E0E0E0]">
-        <div className="max-w-4xl mx-auto flex items-center justify-between text-xs text-[#808080]">
-          <span>Showing {filteredBookings.length} of {bookings.length} reservations</span>
-          <span className="font-semibold text-[#2C2C2C]">
-            Total: ₹{filteredBookings.reduce((sum, b) => sum + (Number(b.totalFare || b.fare || 0) || 0), 0).toLocaleString("en-IN")}
-          </span>
-        </div>
-      </section>
-
-      {/* Bookings List */}
-      <section className="max-w-4xl mx-auto px-4 py-4 md:px-6">
-        {filteredBookings.length === 0 ? (
-          <div className="text-center py-12 bg-white rounded-xl border border-[#E0E0E0]">
-            <p className="text-sm font-semibold text-[#2C2C2C]">No matching bookings found</p>
-            <p className="text-xs text-[#808080] mt-1">Try adjusting your search criteria or status filter.</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {filteredBookings.map((booking) => {
-              const bookingCode = booking.bookingId || booking.id;
-              const source = booking.bookingChannel || booking.source || "Website";
-              const dest = booking.destination || (Array.isArray(booking.majorDestinations) ? booking.majorDestinations[0] : "Outstation Trip");
-              const travelDate = booking.requestedStartDate || booking.travelDate || booking.startDate;
-              const fare = Number(booking.totalFare || booking.fare || 0);
-              const status = booking.status || "pending";
-              const vehicle = booking.selectedVehicle?.name || booking.fleetType || "Standard Vehicle";
-
-              return (
-                <div
-                  key={bookingCode}
-                  onClick={() => setSelectedBooking(booking)}
-                  className="bg-white border border-[#E0E0E0] rounded-xl p-3.5 sm:p-4 hover:border-[#E87B2C]/50 transition-all cursor-pointer shadow-2xs hover:shadow-sm"
+      {/* Table Section */}
+      <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            {/* Table Header */}
+            <thead className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <tr>
+                <th className="py-3 px-4">Booking ID</th>
+                <th
+                  onClick={() => handleSort("customerName")}
+                  className="py-3 px-4 cursor-pointer hover:text-slate-700 dark:hover:text-slate-200"
                 >
-                  {/* Top Bar: Name & Source */}
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-semibold text-sm text-[#2C2C2C]">
-                        {booking.customerName || booking.contactName || "Customer"}
-                      </h3>
-                      <span className="text-[11px] font-mono text-[#808080]">#{bookingCode}</span>
-                    </div>
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        sourceColors[source]?.bg || "bg-orange-100"
-                      } ${sourceColors[source]?.text || "text-orange-800"}`}
+                  <div className="flex items-center gap-1">
+                    Customer
+                    <ArrowUpDown className="w-3 h-3" />
+                  </div>
+                </th>
+                <th className="py-3 px-4">Route</th>
+                <th className="py-3 px-4">Vehicle</th>
+                <th
+                  onClick={() => handleSort("travelDate")}
+                  className="py-3 px-4 cursor-pointer hover:text-slate-700 dark:hover:text-slate-200"
+                >
+                  <div className="flex items-center gap-1">
+                    Travel Date
+                    <ArrowUpDown className="w-3 h-3" />
+                  </div>
+                </th>
+                <th
+                  onClick={() => handleSort("totalFare")}
+                  className="py-3 px-4 cursor-pointer hover:text-slate-700 dark:hover:text-slate-200"
+                >
+                  <div className="flex items-center gap-1">
+                    Fare
+                    <ArrowUpDown className="w-3 h-3" />
+                  </div>
+                </th>
+                <th className="py-3 px-4">Payment</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+
+            {/* Table Body */}
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-slate-700 dark:text-slate-300">
+              {paginatedBookings.length === 0 ? (
+                <tr>
+                  <td colSpan="9" className="py-12 text-center text-slate-400">
+                    No reservations match your filter criteria.
+                  </td>
+                </tr>
+              ) : (
+                paginatedBookings.map((b) => {
+                  const isCancelled = b.status === "cancelled" || b.cancellation?.status === "approved";
+                  const isPendingCancel = b.cancellation?.status === "pending" || b.status === "cancellation_requested";
+
+                  return (
+                    <tr
+                      key={b.id || b.bookingId}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group cursor-pointer"
+                      onClick={() => onSelectBooking && onSelectBooking(b)}
                     >
-                      {source}
-                    </span>
-                  </div>
+                      {/* Booking ID */}
+                      <td className="py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-white">
+                        #{b.bookingId || b.id}
+                      </td>
 
-                  {/* Details Grid */}
-                  <div className="space-y-1.5 text-xs">
-                    {booking.customerPhone && (
-                      <div className="flex items-center gap-2 text-[#808080]">
-                        <Phone className="w-3 h-3 text-[#E87B2C]" />
-                        <span>{booking.customerPhone}</span>
-                      </div>
-                    )}
+                      {/* Customer */}
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-900 dark:text-white">
+                          {b.customerName}
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-mono">
+                          {b.customerPhone !== "Not provided" ? b.customerPhone : b.customerEmail}
+                        </div>
+                      </td>
 
-                    <div className="flex items-center gap-2 text-[#808080]">
-                      <MapPin className="w-3 h-3 text-[#E87B2C]" />
-                      <span>{booking.startLocation || "Bangalore"} → {dest}</span>
-                      <span>•</span>
-                      <span>{travelDate ? new Date(travelDate).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }) : "Scheduled"}</span>
-                    </div>
+                      {/* Route */}
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-semibold text-slate-800 dark:text-slate-200">
+                            {b.destination}
+                          </span>
+                          {(b.actualDistanceKm || b.routeDistanceKm || b.distanceKm) && (
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-orange/10 text-[#E87B2C]">
+                              {b.actualDistanceKm || b.routeDistanceKm || b.distanceKm} km
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate max-w-[160px]">
+                          From: {b.pickupLocation}
+                        </div>
+                      </td>
 
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-[#808080]">{vehicle}</span>
-                      <span className="font-bold text-[#2C2C2C] flex items-center font-mono">
-                        ₹{fare.toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  </div>
+                      {/* Vehicle */}
+                      <td className="py-3.5 px-4">
+                        <span className="font-medium text-slate-800 dark:text-slate-200 block">
+                          {b.selectedVehicle?.name}
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          {b.passengers} {b.passengers === 1 ? "seat" : "seats"}
+                        </span>
+                      </td>
 
-                  {/* Status Banner */}
-                  <div className="mt-2.5 pt-2 border-t border-[#F0F0F0] flex items-center justify-between">
-                    <span
-                      className={`text-[11px] font-semibold px-2 py-0.5 rounded ${
-                        statusConfig[status]?.bg || "bg-gray-100"
-                      } ${statusConfig[status]?.text || "text-gray-700"}`}
-                    >
-                      {statusConfig[status]?.label || status}
-                    </span>
-                    <span className="text-[10px] text-[#808080]">
-                      Click to view full reservation
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                      {/* Travel Date */}
+                      <td className="py-3.5 px-4">
+                        <span className="font-medium block">
+                          {formatDisplayDate(b.travelDate)}
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          {b.travelTime}
+                        </span>
+                      </td>
 
-      {/* DETAIL MODAL */}
-      {selectedBooking && (
-        <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="relative w-full max-w-lg bg-white rounded-2xl p-6 shadow-xl border border-[#E0E0E0] max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E0E0E0] mb-4">
-              <div>
-                <span className="text-[10px] uppercase font-bold text-[#808080]">Reservation File</span>
-                <h3 className="text-base font-bold text-[#2C2C2C] font-display">
-                  #{selectedBooking.bookingId || selectedBooking.id}
-                </h3>
-              </div>
-              <button
-                onClick={() => setSelectedBooking(null)}
-                className="p-1 rounded-lg hover:bg-gray-100 text-[#808080] hover:text-[#2C2C2C]"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+                      {/* Fare */}
+                      <td className="py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-white">
+                        {formatINR(b.totalFare)}
+                      </td>
 
-            <div className="space-y-4 text-xs">
-              {/* Customer Info */}
-              <div className="p-3 bg-[#F7F4F0] rounded-xl space-y-1">
-                <span className="font-bold text-[10px] uppercase text-[#808080]">Customer Details</span>
-                <p className="font-semibold text-sm text-[#2C2C2C]">
-                  {selectedBooking.customerName || selectedBooking.contactName || "Customer"}
-                </p>
-                {selectedBooking.customerEmail && <p className="text-[#808080]">Email: {selectedBooking.customerEmail}</p>}
-                {selectedBooking.customerPhone && <p className="text-[#808080]">Phone: {selectedBooking.customerPhone}</p>}
-              </div>
+                      {/* Payment Status */}
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold capitalize ${
+                            b.paymentStatus === "completed"
+                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
+                              : b.paymentStatus === "refunded"
+                              ? "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-400"
+                              : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
+                          }`}
+                        >
+                          {b.paymentStatus}
+                        </span>
+                      </td>
 
-              {/* Trip Route */}
-              <div className="p-3 border border-[#E0E0E0] rounded-xl space-y-1">
-                <span className="font-bold text-[10px] uppercase text-[#808080]">Route & Schedule</span>
-                <p className="font-bold text-[#2C2C2C]">
-                  {selectedBooking.startLocation || "Bangalore"} → {selectedBooking.destination || selectedBooking.majorDestinations?.[0]}
-                </p>
-                <p className="text-[#808080]">
-                  Departure: {selectedBooking.requestedStartDate ? new Date(selectedBooking.requestedStartDate).toLocaleString("en-IN") : "Not specified"}
-                </p>
-                <p className="text-[#808080]">
-                  Vehicle: {selectedBooking.selectedVehicle?.name || selectedBooking.fleetType || "Standard"}
-                </p>
-              </div>
+                      {/* Booking Status */}
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold capitalize ${
+                            b.status === "confirmed"
+                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
+                              : isCancelled
+                              ? "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300"
+                              : isPendingCancel
+                              ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                              : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                          }`}
+                        >
+                          {isPendingCancel ? "Review Cancel" : b.status}
+                        </span>
+                      </td>
 
-              {/* Financials */}
-              <div className="p-3 border border-[#E0E0E0] rounded-xl flex items-center justify-between">
-                <div>
-                  <span className="font-bold text-[10px] uppercase text-[#808080] block">Total Amount</span>
-                  <span className="font-bold text-base font-mono text-[#E87B2C]">
-                    ₹{Number(selectedBooking.totalFare || selectedBooking.fare || 0).toLocaleString("en-IN")}
-                  </span>
-                </div>
-                <div>
-                  <span className="font-bold text-[10px] uppercase text-[#808080] block">Status</span>
-                  <span className="font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px]">
-                    {selectedBooking.status}
-                  </span>
-                </div>
-              </div>
-
-              {/* Cancellation Info if present */}
-              {selectedBooking.cancellation && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-1">
-                  <span className="font-bold text-[10px] uppercase text-amber-800">Cancellation Record</span>
-                  <p className="text-[#2C2C2C]">Status: <strong>{selectedBooking.cancellation.status}</strong></p>
-                  <p className="text-[#2C2C2C]">Reason: "{selectedBooking.cancellation.reason}"</p>
-                  {selectedBooking.cancellation.adminRemarks && (
-                    <p className="text-amber-900">Admin Remarks: {selectedBooking.cancellation.adminRemarks}</p>
-                  )}
-                </div>
+                      {/* Action */}
+                      <td className="py-3.5 px-4 text-right">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectBooking && onSelectBooking(b);
+                          }}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          title="View dossier"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
-            </div>
+            </tbody>
+          </table>
+        </div>
 
-            <div className="mt-5 pt-3 border-t border-[#E0E0E0] text-right">
-              <button
-                onClick={() => setSelectedBooking(null)}
-                className="px-4 py-2 bg-[#2C2C2C] text-white rounded-lg text-xs font-bold hover:bg-black transition-colors"
-              >
-                Close Window
-              </button>
-            </div>
+        {/* Pagination Footer */}
+        <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-2">
+            <span>
+              Showing {sortedBookings.length > 0 ? (currentPage - 1) * pageSize + 1 : 0} to{" "}
+              {Math.min(currentPage * pageSize, sortedBookings.length)} of {sortedBookings.length} records
+            </span>
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setCurrentPage(1);
+              }}
+              className="ml-2 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-300"
+            >
+              <option value="10">10 / page</option>
+              <option value="25">25 / page</option>
+              <option value="50">50 / page</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1.5 self-end sm:self-auto">
+            <button
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage === 1}
+              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="px-2 font-mono font-medium">
+              Page {currentPage} of {totalPages}
+            </span>
+            <button
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage === totalPages}
+              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
-

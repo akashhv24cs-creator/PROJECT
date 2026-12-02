@@ -134,10 +134,12 @@ export default function CityTripNavigation() {
       aria-label="City-based Trip Navigation"
       className="py-12 sm:py-16 bg-[#F8FAFC] dark:bg-[#060D17] border-t border-[#E2E8F0] dark:border-[#1E2E42] transition-colors duration-200 select-none sm:select-auto"
     >
-      {/* Schema.org Structured Data */}
+      {/* Schema.org Structured Data with XSS-safe encoding */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdData) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLdData).replace(/</g, "\\u003c"),
+        }}
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

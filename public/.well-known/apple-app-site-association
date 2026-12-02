@@ -1,0 +1,94 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "REPLACE_WITH_APPLE_TEAM_ID.com.zenera.trips"
+        ],
+        "components": [
+          {
+            "/": "/admin*",
+            "exclude": true,
+            "comment": "Keep admin routes on web"
+          },
+          {
+            "/": "/api/*",
+            "exclude": true,
+            "comment": "Keep API routes on web"
+          },
+          {
+            "/": "/login*",
+            "exclude": true,
+            "comment": "Keep web login on web"
+          },
+          {
+            "/": "/firebase-test*",
+            "exclude": true,
+            "comment": "Keep internal diagnostics on web"
+          },
+          {
+            "/": "/",
+            "comment": "Trip Entry / Landing"
+          },
+          {
+            "/": "/home",
+            "comment": "Home screen"
+          },
+          {
+            "/": "/trip-entry",
+            "comment": "Trip Entry screen"
+          },
+          {
+            "/": "/entry",
+            "comment": "Trip Entry alias"
+          },
+          {
+            "/": "/destinations*",
+            "comment": "Destinations & destination details"
+          },
+          {
+            "/": "/destination/*",
+            "comment": "Destination detail alias"
+          },
+          {
+            "/": "/packages*",
+            "comment": "Tour packages & package details"
+          },
+          {
+            "/": "/tour-packages*",
+            "comment": "Tour packages alias"
+          },
+          {
+            "/": "/fleet*",
+            "comment": "Fleet & booking"
+          },
+          {
+            "/": "/book*",
+            "comment": "Book trip & booking aliases"
+          },
+          {
+            "/": "/bookings*",
+            "comment": "User bookings & booking details"
+          },
+          {
+            "/": "/booking/*",
+            "comment": "Booking detail alias"
+          },
+          {
+            "/": "/profile",
+            "comment": "User profile"
+          },
+          {
+            "/": "/notifications",
+            "comment": "User notifications"
+          }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": [
+      "REPLACE_WITH_APPLE_TEAM_ID.com.zenera.trips"
+    ]
+  }
+}

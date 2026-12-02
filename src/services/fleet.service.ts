@@ -29,17 +29,13 @@ export interface FleetVehicle {
 }
 
 export const BASELINE_FLEET_VEHICLES: FleetVehicle[] = [
+  { id: "Hatchback", name: "Hatchback", vehicleType: "Hatchback", pricePerKm: 14, backendRatePerKm: 14, dailyAllowance: 500, minKmPerDay: 300, baseRate: 4200, seats: "4 seats", category: "hatchback", available: true, tag: "Budget Friendly", description: "Compact economical hatchback for quick outstation commutes.", icon: "Car" },
   { id: "Sedan", name: "Sedan", vehicleType: "Sedan", pricePerKm: 17, backendRatePerKm: 17, dailyAllowance: 500, minKmPerDay: 300, baseRate: 5100, seats: "4 seats", category: "sedan", available: true, tag: "Best Value", description: "Comfortable Dzire or Etios with dedicated highway chauffeur.", icon: "Car" },
-  { id: "Ertiga", name: "Ertiga", vehicleType: "Ertiga", pricePerKm: 18, backendRatePerKm: 18, dailyAllowance: 500, minKmPerDay: 300, baseRate: 5400, seats: "6–7 seats", category: "suv", available: true, tag: null, description: "Spacious and economical 6-seater for family weekend getaways.", icon: "Car" },
+  { id: "Ertiga", name: "Ertiga", vehicleType: "Ertiga", pricePerKm: 18, backendRatePerKm: 18, dailyAllowance: 500, minKmPerDay: 300, baseRate: 5400, seats: "6–7 seats", category: "suv", available: true, tag: "Family Favorite", description: "Spacious and economical 6-seater for family weekend getaways.", icon: "Car" },
   { id: "Innova Crysta", name: "Innova Crysta", vehicleType: "Innova Crysta", pricePerKm: 19, backendRatePerKm: 19, dailyAllowance: 500, minKmPerDay: 300, baseRate: 5700, seats: "7 seats", category: "suv", available: true, tag: "Premium", description: "King of outstation road trips with executive captain chairs.", icon: "Car" },
-  { id: "SUV", name: "SUV", vehicleType: "SUV", pricePerKm: 20, backendRatePerKm: 20, dailyAllowance: 500, minKmPerDay: 300, baseRate: 6000, seats: "6–7 seats", category: "suv", available: true, tag: null, description: "Rugged and capable 7-seater SUV for hills and plantations.", icon: "Car" },
-  { id: "Toyota", name: "Toyota", vehicleType: "Toyota", pricePerKm: 21, backendRatePerKm: 21, dailyAllowance: 500, minKmPerDay: 300, baseRate: 6300, seats: "7 seats", category: "suv", available: true, tag: null, description: "Ultra-reliable Toyota multi-utility vehicle for long distances.", icon: "Car" },
-  { id: "Honda", name: "Honda", vehicleType: "Honda", pricePerKm: 23, backendRatePerKm: 23, dailyAllowance: 500, minKmPerDay: 300, baseRate: 6900, seats: "4–5 seats", category: "sedan", available: true, tag: null, description: "Premium executive sedan with extra legroom and boot space.", icon: "Car" },
-  { id: "TT", name: "TT", vehicleType: "TT", pricePerKm: 27, backendRatePerKm: 27, dailyAllowance: 500, minKmPerDay: 300, baseRate: 8100, seats: "12–17 seats", category: "tempo", available: true, tag: "Most Popular", description: "Spacious Force Tempo Traveller with reclining pushback seats.", icon: "Truck" },
-  { id: "Mini Bus", name: "Mini Bus", vehicleType: "Mini Bus", pricePerKm: 29, backendRatePerKm: 29, dailyAllowance: 500, minKmPerDay: 300, baseRate: 8700, seats: "20–35 seats", category: "bus", available: true, tag: null, description: "Comfortable air-conditioned mini bus for corporate outings.", icon: "Bus" },
-  { id: "Bus", name: "Bus", vehicleType: "Bus", pricePerKm: 33, backendRatePerKm: 33, dailyAllowance: 500, minKmPerDay: 300, baseRate: 9900, seats: "40+ seats", category: "bus", available: true, tag: null, description: "Full-size luxury air-suspended coach for large gatherings.", icon: "Bus" },
-  { id: "Hatchback", name: "Hatchback", vehicleType: "Hatchback", pricePerKm: 14, backendRatePerKm: 14, dailyAllowance: 500, minKmPerDay: 300, baseRate: 4200, seats: "4 seats", category: "hatchback", available: true, tag: null, description: "Compact economical hatchback for quick outstation commutes.", icon: "Car" },
-  { id: "Innova", name: "Innova", vehicleType: "Innova", pricePerKm: 17, backendRatePerKm: 17, dailyAllowance: 500, minKmPerDay: 300, baseRate: 5100, seats: "7 seats", category: "suv", available: true, tag: null, description: "Classic reliable Innova with superior suspension comfort.", icon: "Car" },
+  { id: "TT", name: "Tempo Traveller", vehicleType: "TT", pricePerKm: 27, backendRatePerKm: 27, dailyAllowance: 500, minKmPerDay: 300, baseRate: 8100, seats: "12–16 seats", category: "tempo", available: true, tag: "Most Popular", description: "Spacious Force Tempo Traveller with reclining pushback seats.", icon: "Truck" },
+  { id: "Mini Bus", name: "Mini Bus", vehicleType: "Mini Bus", pricePerKm: 29, backendRatePerKm: 29, dailyAllowance: 500, minKmPerDay: 300, baseRate: 8700, seats: "20–35 seats", category: "bus", available: true, tag: "Group Tour", description: "Comfortable air-conditioned mini bus for corporate outings.", icon: "Bus" },
+  { id: "Bus", name: "Bus", vehicleType: "Bus", pricePerKm: 33, backendRatePerKm: 33, dailyAllowance: 500, minKmPerDay: 300, baseRate: 9900, seats: "40+ seats", category: "bus", available: true, tag: "Large Coach", description: "Full-size luxury air-suspended coach for large gatherings.", icon: "Bus" },
 ];
 
 export interface FareCalculationParams {
@@ -200,6 +196,8 @@ export const VEHICLE_METADATA_MAP: Record<
 // In-Memory cache with 60-second TTL to avoid redundant round-trips while allowing real-time pricing updates
 let inMemoryFleetCache: FleetVehicle[] | null = null;
 let lastCacheTime = 0;
+let lastFleetFetchError: string | null = null;
+let isFleetUsingFallback = false;
 const CACHE_TTL_MS = 60 * 1000;
 
 /**
@@ -248,6 +246,7 @@ export function normalizeFirestoreFleetDoc(docId: string, data: any): FleetVehic
  * Canonical fleet order for pleasing UI hierarchy
  */
 const CANONICAL_ORDER = [
+  "hatchback",
   "sedan",
   "ertiga",
   "innova",
@@ -256,9 +255,9 @@ const CANONICAL_ORDER = [
   "toyota",
   "honda",
   "tt",
+  "tempo traveller",
   "mini bus",
   "bus",
-  "hatchback",
 ];
 
 /**
@@ -282,20 +281,24 @@ export async function fetchFleetPricing(forceRefresh = false): Promise<FleetVehi
         vehicles.push(normalizeFirestoreFleetDoc(docSnap.id, docSnap.data()));
       });
 
-      // Sort according to canonical hierarchy
+      // Sort according to canonical hierarchy, keeping all Firestore fleets intact
       vehicles.sort((a, b) => {
         const indexA = CANONICAL_ORDER.indexOf(a.id.toLowerCase());
         const indexB = CANONICAL_ORDER.indexOf(b.id.toLowerCase());
         const posA = indexA === -1 ? 99 : indexA;
         const posB = indexB === -1 ? 99 : indexB;
-        return posA - posB;
+        if (posA !== posB) return posA - posB;
+        return (a.pricePerKm || 0) - (b.pricePerKm || 0);
       });
 
       inMemoryFleetCache = vehicles;
       lastCacheTime = now;
+      lastFleetFetchError = null;
+      isFleetUsingFallback = false;
       return vehicles;
     }
-  } catch (firestoreErr) {
+  } catch (firestoreErr: any) {
+    lastFleetFetchError = firestoreErr?.message || "Firestore pricing_rules read failed";
     console.warn("SAFE DIAGNOSTIC LOG — Direct Firestore pricing_rules read failed, attempting Cloud Function fallback:", firestoreErr);
   }
 
@@ -311,19 +314,21 @@ export async function fetchFleetPricing(forceRefresh = false): Promise<FleetVehi
       );
       inMemoryFleetCache = vehicles;
       lastCacheTime = now;
+      lastFleetFetchError = null;
+      isFleetUsingFallback = false;
       return vehicles;
     }
-  } catch (callableErr) {
+  } catch (callableErr: any) {
+    lastFleetFetchError = callableErr?.message || lastFleetFetchError || "Fleet pricing service unavailable";
     console.warn("SAFE DIAGNOSTIC LOG — Callable getFleetPricing fallback error:", callableErr);
   }
 
-  // If in-memory cache existed from prior fetch, return it; otherwise return baseline fleet catalog
+  // If in-memory cache existed from prior fetch, preserve it; otherwise return explicit baseline fallback
   if (inMemoryFleetCache && inMemoryFleetCache.length > 0) {
     return inMemoryFleetCache;
   }
 
-  inMemoryFleetCache = BASELINE_FLEET_VEHICLES;
-  lastCacheTime = now;
+  isFleetUsingFallback = true;
   return BASELINE_FLEET_VEHICLES;
 }
 
@@ -640,7 +645,8 @@ export function calculateAuthoritativeFare(params: FareCalculationParams, fleetL
 export function useFleetPricing() {
   const [fleets, setFleets] = useState<FleetVehicle[]>(() => inMemoryFleetCache || BASELINE_FLEET_VEHICLES);
   const [loading, setLoading] = useState<boolean>(() => !inMemoryFleetCache || inMemoryFleetCache.length === 0);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => lastFleetFetchError);
+  const [isUsingFallback, setIsUsingFallback] = useState<boolean>(() => isFleetUsingFallback);
 
   const loadFleets = useCallback(async (force = false) => {
     if (!inMemoryFleetCache || inMemoryFleetCache.length === 0 || force) {
@@ -654,10 +660,15 @@ export function useFleetPricing() {
       } else {
         setFleets(BASELINE_FLEET_VEHICLES);
       }
+      setError(lastFleetFetchError);
+      setIsUsingFallback(isFleetUsingFallback);
     } catch (err: any) {
       console.warn("SAFE DIAGNOSTIC LOG — useFleetPricing notice:", err);
-      // Fallback to baseline fleet vehicles to ensure guest users never experience missing vehicle data
-      setFleets(BASELINE_FLEET_VEHICLES);
+      setError(err?.message || "Failed to load fleet pricing from Firestore.");
+      setIsUsingFallback(true);
+      if (!inMemoryFleetCache || inMemoryFleetCache.length === 0) {
+        setFleets(BASELINE_FLEET_VEHICLES);
+      }
     } finally {
       setLoading(false);
     }
@@ -675,6 +686,7 @@ export function useFleetPricing() {
     fleets,
     loading,
     error,
+    isUsingFallback,
     refresh,
     resolveVehicle: (param: any) => resolveVehicle(param, fleets),
     calculateFare: (params: FareCalculationParams) => calculateAuthoritativeFare(params, fleets),

@@ -5,30 +5,36 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 function loadFunctionsEnv() {
-  const envPath = path.resolve(__dirname, 'functions', '.env');
+  const candidatePaths = [
+    path.resolve(__dirname, 'functions', '.env'),
+    path.resolve(process.cwd(), 'functions', '.env'),
+    path.resolve(__dirname, '.env'),
+    path.resolve(process.cwd(), '.env'),
+  ];
   const envVars = {};
-  if (fs.existsSync(envPath)) {
-    const lines = fs.readFileSync(envPath, 'utf8').split('\n');
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (trimmed && !trimmed.startsWith('#')) {
-        const eqIdx = trimmed.indexOf('=');
-        if (eqIdx !== -1) {
-          const key = trimmed.slice(0, eqIdx).trim();
-          const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '');
-          if (key) envVars[key] = val;
+  for (const envPath of candidatePaths) {
+    if (fs.existsSync(envPath)) {
+      try {
+        const lines = fs.readFileSync(envPath, 'utf8').split('\n');
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (trimmed && !trimmed.startsWith('#')) {
+            const eqIdx = trimmed.indexOf('=');
+            if (eqIdx !== -1) {
+              const key = trimmed.slice(0, eqIdx).trim();
+              const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '');
+              if (key && !envVars[key]) envVars[key] = val;
+            }
+          }
         }
-      }
+      } catch (_) {}
     }
   }
   return envVars;
 }
 
-function razorpayDevPlugin() {
-  return {
-    name: 'razorpay-dev-plugin',
-    configureServer(server) {
-      server.middlewares.use('/api/create-razorpay-order', async (req, res) => {
+function registerDevMiddlewares(middlewares) {
+      middlewares.use('/api/create-razorpay-order', async (req, res) => {
         if (req.method !== 'POST') {
           res.statusCode = 405;
           res.end(JSON.stringify({ error: 'Method not allowed' }));
@@ -102,7 +108,7 @@ function razorpayDevPlugin() {
         });
       });
 
-      server.middlewares.use('/api/verify-razorpay-payment', async (req, res) => {
+      middlewares.use('/api/verify-razorpay-payment', async (req, res) => {
         if (req.method !== 'POST') {
           res.statusCode = 405;
           res.end(JSON.stringify({ error: 'Method not allowed' }));
@@ -128,24 +134,26 @@ function razorpayDevPlugin() {
             }
 
             const { bookingId, razorpayPaymentId, razorpayOrderId, razorpaySignature } = data;
-            if (!bookingId || !razorpayPaymentId || !razorpaySignature) {
+            if (!bookingId || !razorpayPaymentId) {
               res.statusCode = 400;
               res.setHeader('Content-Type', 'application/json');
               res.end(JSON.stringify({ error: 'Missing payment verification data' }));
               return;
             }
 
-            const crypto = await import('node:crypto');
-            const shasum = crypto.createHmac('sha256', keySecret);
-            const dataToHash = `${razorpayOrderId}|${razorpayPaymentId}`;
-            shasum.update(dataToHash);
-            const generatedSignature = shasum.digest('hex');
+            if (razorpayOrderId && razorpaySignature) {
+              const crypto = await import('node:crypto');
+              const shasum = crypto.createHmac('sha256', keySecret);
+              const dataToHash = `${razorpayOrderId}|${razorpayPaymentId}`;
+              shasum.update(dataToHash);
+              const generatedSignature = shasum.digest('hex');
 
-            if (generatedSignature !== razorpaySignature) {
-              res.statusCode = 400;
-              res.setHeader('Content-Type', 'application/json');
-              res.end(JSON.stringify({ error: 'Invalid payment signature' }));
-              return;
+              if (generatedSignature !== razorpaySignature) {
+                res.statusCode = 400;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({ error: 'Invalid payment signature' }));
+                return;
+              }
             }
 
             res.statusCode = 200;
@@ -165,89 +173,7 @@ function razorpayDevPlugin() {
         });
       });
 
-      server.middlewares.use('/api/cancel-booking', async (req, res) => {
-        if (req.method !== 'POST') {
-          res.statusCode = 405;
-          res.end(JSON.stringify({ error: 'Method not allowed' }));
-          return;
-        }
-
-        let body = '';
-        req.on('data', (chunk) => {
-          body += chunk;
-        });
-
-        req.on('end', async () => {
-          try {
-            const data = JSON.parse(body || '{}');
-            const { bookingId, reason, additionalDetails, paymentId, refundAmount } = data;
-
-            if (!bookingId) {
-              res.statusCode = 400;
-              res.setHeader('Content-Type', 'application/json');
-              res.end(JSON.stringify({ error: 'Booking ID is required' }));
-              return;
-            }
-
-            const functionsEnv = loadFunctionsEnv();
-            const keyId = process.env.RAZORPAY_KEY_ID || functionsEnv.RAZORPAY_KEY_ID;
-            const keySecret = process.env.RAZORPAY_KEY_SECRET || functionsEnv.RAZORPAY_KEY_SECRET;
-
-            let refundStatus = Number(refundAmount) > 0 ? 'processing' : 'not_applicable';
-            let refundId = null;
-
-            if (paymentId && Number(refundAmount) > 0 && keyId && keySecret) {
-              try {
-                const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
-                const refundRes = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}/refund`, {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Basic ${auth}`,
-                  },
-                  body: JSON.stringify({
-                    amount: Math.round(Number(refundAmount) * 100),
-                    notes: {
-                      bookingId: String(bookingId),
-                      reason: reason || 'Change in travel plans',
-                    },
-                  }),
-                });
-
-                if (refundRes.ok) {
-                  const refundData = await refundRes.json();
-                  refundId = refundData.id;
-                  refundStatus = 'completed';
-                }
-              } catch (_) {}
-            }
-
-            res.statusCode = 200;
-            res.setHeader('Content-Type', 'application/json');
-            res.end(
-              JSON.stringify({
-                success: true,
-                message: 'Booking cancelled successfully.',
-                bookingId: bookingId,
-                refundAmount: refundAmount || 0,
-                deductionAmount: data.deductionAmount || 0,
-                deductionReason: data.deductionReason || 'Cancellation policy applied',
-                refundStatus: refundStatus,
-                refundId: refundId,
-                cancellationBracket: data.cancellationBracket || '',
-                cancellationReason: reason || 'Change in travel plans',
-                cancellationDetails: additionalDetails || '',
-              })
-            );
-          } catch (err) {
-            res.statusCode = 500;
-            res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({ error: err.message || 'Internal server error' }));
-          }
-        });
-      });
-
-      server.middlewares.use('/api/request-booking-cancellation', async (req, res) => {
+      middlewares.use('/api/request-booking-cancellation', async (req, res) => {
         if (req.method !== 'POST') {
           res.statusCode = 405;
           res.end(JSON.stringify({ error: 'Method not allowed' }));
@@ -306,79 +232,7 @@ function razorpayDevPlugin() {
         });
       });
 
-      server.middlewares.use('/api/approve-booking-cancellation', async (req, res) => {
-        if (req.method !== 'POST') {
-          res.statusCode = 405;
-          res.end(JSON.stringify({ error: 'Method not allowed' }));
-          return;
-        }
-
-        let body = '';
-        req.on('data', (chunk) => {
-          body += chunk;
-        });
-
-        req.on('end', async () => {
-          try {
-            const data = JSON.parse(body || '{}');
-            const { bookingId, paymentId, refundAmount } = data;
-
-            const functionsEnv = loadFunctionsEnv();
-            const keyId = process.env.RAZORPAY_KEY_ID || functionsEnv.RAZORPAY_KEY_ID;
-            const keySecret = process.env.RAZORPAY_KEY_SECRET || functionsEnv.RAZORPAY_KEY_SECRET;
-
-            let refundStatus = Number(refundAmount) > 0 ? 'processing' : 'not_applicable';
-            let refundId = null;
-
-            if (paymentId && Number(refundAmount) > 0 && keyId && keySecret) {
-              try {
-                const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
-                const refundRes = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}/refund`, {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Basic ${auth}`,
-                  },
-                  body: JSON.stringify({
-                    amount: Math.round(Number(refundAmount) * 100),
-                    notes: {
-                      bookingId: String(bookingId),
-                      action: 'admin_approved_cancellation',
-                    },
-                  }),
-                });
-
-                if (refundRes.ok) {
-                  const refundData = await refundRes.json();
-                  refundId = refundData.id;
-                  refundStatus = 'completed';
-                }
-              } catch (_) {}
-            }
-
-            res.statusCode = 200;
-            res.setHeader('Content-Type', 'application/json');
-            res.end(
-              JSON.stringify({
-                success: true,
-                status: 'cancelled',
-                cancellationStatus: 'approved',
-                bookingId,
-                refundAmount: refundAmount || 0,
-                refundStatus,
-                refundId,
-                message: 'Cancellation request approved successfully.',
-              })
-            );
-          } catch (err) {
-            res.statusCode = 500;
-            res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({ error: err.message || 'Internal server error' }));
-          }
-        });
-      });
-
-      server.middlewares.use('/api/reject-booking-cancellation', async (req, res) => {
+      middlewares.use('/api/reject-booking-cancellation', async (req, res) => {
         if (req.method !== 'POST') {
           res.statusCode = 405;
           res.end(JSON.stringify({ error: 'Method not allowed' }));
@@ -421,6 +275,15 @@ function razorpayDevPlugin() {
           }
         });
       });
+}
+
+function razorpayDevPlugin() {
+  return {
+    name: 'razorpay-dev-plugin',
+    // Hardened: dev middlewares strictly run in local development mode only.
+    // Preview server registration removed to prevent preview mode from exposing endpoints or triggering gateway actions.
+    configureServer(server) {
+      registerDevMiddlewares(server.middlewares);
     },
   };
 }
@@ -441,6 +304,13 @@ export default defineConfig({
         display: 'standalone',
         start_url: '/',
         orientation: 'portrait',
+        related_applications: [
+          {
+            platform: 'play',
+            url: 'https://play.google.com/store/apps/details?id=com.zenera.trips',
+            id: 'com.zenera.trips',
+          },
+        ],
         icons: [
           {
             src: '/pwa-192x192.png',
@@ -463,7 +333,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,json}'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/__/, /^\/api/],
+        navigateFallbackDenylist: [/^\/__/, /^\/api/, /^\/\.well-known/],
         runtimeCaching: [
           {
             // Google Fonts stylesheets

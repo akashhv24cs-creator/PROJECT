@@ -5,6 +5,7 @@ import Navbar from "../../Navbar.jsx";
 import Footer from "../../Footer.jsx";
 import DestinationImage from "../components/common/DestinationImage.jsx";
 import { DESTINATIONS } from "../data/destinations.js";
+import { useDestinations } from "../services/destination.service.js";
 import { usePageSEO } from "../hooks/usePageSEO";
 import { useTheme } from "../context/ThemeContext";
 
@@ -35,6 +36,7 @@ export default function DestinationsPage() {
   const navigate = useNavigate();
   const { isDark } = useTheme();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { destinations: liveDestinations } = useDestinations();
 
   // Category filter state
   const initialCategory = searchParams.get("category") || "all";
@@ -104,11 +106,12 @@ export default function DestinationsPage() {
 
   // Filter destinations based on selected category
   const filteredDestinations = useMemo(() => {
-    if (selectedCategory === "all") return DESTINATIONS;
-    return DESTINATIONS.filter(
+    const sourceList = liveDestinations && liveDestinations.length > 0 ? liveDestinations : DESTINATIONS;
+    if (selectedCategory === "all") return sourceList;
+    return sourceList.filter(
       (dest) => dest.categories && dest.categories.includes(selectedCategory)
     );
-  }, [selectedCategory]);
+  }, [liveDestinations, selectedCategory]);
 
   const totalCount = filteredDestinations.length;
   const currentDest = filteredDestinations[activeIndex] || filteredDestinations[0] || DESTINATIONS[0];

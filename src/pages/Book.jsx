@@ -19,6 +19,7 @@ import {
 import {
   buildOrderedItinerary,
   calculateAuthoritativeRoute,
+  calculateAuthoritativeRouteLive,
   calculateRouteLegs,
 } from "../services/route.service";
 import DestinationImage from "../components/common/DestinationImage";
@@ -29,6 +30,8 @@ import CustomTimePicker from "../components/common/CustomTimePicker";
 import CustomFleetSelect from "../components/common/CustomFleetSelect";
 import PeopleAlsoVisit from "../components/tripBuilder/PeopleAlsoVisit";
 import FleetJourneyBuilder from "../components/tripBuilder/FleetJourneyBuilder";
+import SelectedFleetCard from "../components/fleets/SelectedFleetCard.jsx";
+import { getSelectedFleet, setSelectedFleet, clearSelectedFleet, ZENERA_FLEET_EVENT } from "../services/selectedFleet";
 import Navbar from "../../Navbar.jsx";
 import { useFleetPricing, resolveVehicle, calculateTripDays, calculateAuthoritativeFare } from "../services/fleet.service";
 import { calculateFareWithGST, validateFareDetails } from "../utils/fareCalculation";
@@ -97,8 +100,27 @@ export default function BookPage() {
       (Array.isArray(cachedDraft?.secondaryStops) ? cachedDraft.secondaryStops.map((s) => s.name || s) : null) ||
       [];
 
-  // 1. Canonical Vehicle Selection State
+  // 1. Canonical Vehicle Selection State & Homepage Detection
+  const [homepageSelectedFleet, setHomepageSelectedFleet] = useState(() => {
+    // A. Explicit router handoff from homepage booking
+    if (location.state?.fromHomeBooking && (location.state?.selectedVehicleId || location.state?.vehicleId || location.state?.vehicleType)) {
+      const v = location.state.selectedVehicle || {
+        id: location.state.selectedVehicleId || location.state.vehicleId,
+        name: location.state.vehicleType || location.state.selectedVehicleId,
+      };
+      setSelectedFleet(v);
+      return v;
+    }
+    // B. Explicit session storage persistence
+    const stored = getSelectedFleet();
+    return stored || null;
+  });
+
+  const hasHomepageSelectedFleet = Boolean(homepageSelectedFleet);
+
   const initialVehicleParam =
+    homepageSelectedFleet?.id ||
+    homepageSelectedFleet?.name ||
     searchParams.get("vehicle") ||
     location.state?.selectedVehicleId ||
     location.state?.vehicleId ||
@@ -112,22 +134,102 @@ export default function BookPage() {
     return resolved?.id || "Innova Crysta";
   });
 
+  // Keep selectedVehicleId in sync if homepageSelectedFleet updates
+  useEffect(() => {
+    if (homepageSelectedFleet?.id || homepageSelectedFleet?.name) {
+      setSelectedVehicleId(homepageSelectedFleet.id || homepageSelectedFleet.name);
+    }
+  }, [homepageSelectedFleet]);
+
+  // Reactive listener for fleet selection events
+  useEffect(() => {
+    const handleFleetChanged = (e) => {
+      setHomepageSelectedFleet(e.detail || null);
+      if (e.detail?.id || e.detail?.name) {
+        setSelectedVehicleId(e.detail.id || e.detail.name);
+      }
+    };
+    window.addEventListener(ZENERA_FLEET_EVENT, handleFleetChanged);
+    return () => window.removeEventListener(ZENERA_FLEET_EVENT, handleFleetChanged);
+  }, []);
+
   // 2. Destination & Route Planning State
   const [pickupLocation, setPickupLocation] = useState(initialPickup);
-  const [selectedDestId, setSelectedDestId] = useState(() => {
-    if (!initialDestination) return "";
-    const cleanDest = String(initialDestination).trim().toLowerCase();
+  const [selectedDestination, setSelectedDestination] = useState(() => {
+    if (!initialDestination) return null;
+    const cleanDest = String(initialDestination).trim();
+    const cleanLower = cleanDest.toLowerCase();
     const match = DESTINATIONS.find(
       (d) =>
-        d.id.toLowerCase() === cleanDest ||
-        d.name.toLowerCase() === cleanDest ||
-        cleanDest.includes(d.name.toLowerCase()) ||
-        d.name.toLowerCase().includes(cleanDest)
+        d.id.toLowerCase() === cleanLower ||
+        d.name.toLowerCase() === cleanLower ||
+        cleanLower.includes(d.name.toLowerCase()) ||
+        d.name.toLowerCase().includes(cleanLower)
     );
-    return match ? match.id : "";
+    if (match) return match;
+    return {
+      id: `custom-${cleanLower.replace(/[^a-z0-9]/g, "-")}`,
+      name: cleanDest,
+      state: "Custom Destination",
+      isCustom: true,
+      image: "/destinations/default.jpg",
+      distance: "Calculating road distance...",
+      distanceKm: 0,
+      nearbyStops: [],
+    };
   });
 
-  // Sync selectedDestId when navigating with destination params
+  const selectedDestId = selectedDestination?.id || "";
+  const currentDestination = selectedDestination;
+
+  const handleSelectDestination = useCallback((dest) => {
+    if (!dest) {
+      setSelectedDestination(null);
+      return;
+    }
+    if (typeof dest === "object" && dest.name) {
+      const match = DESTINATIONS.find(
+        (d) => d.id === dest.id || d.name.toLowerCase() === dest.name.toLowerCase()
+      );
+      if (match) {
+        setSelectedDestination(match);
+      } else {
+        setSelectedDestination({
+          id: dest.id || `custom-${dest.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}`,
+          name: dest.name,
+          state: dest.detail || dest.state || "Custom Destination",
+          isCustom: true,
+          image: dest.image || "/destinations/default.jpg",
+          distance: dest.distance || "Calculating road distance...",
+          distanceKm: dest.distanceKm || 0,
+          lat: dest.lat,
+          lng: dest.lon || dest.lng,
+          nearbyStops: dest.nearbyStops || [],
+        });
+      }
+    } else {
+      const cleanLower = String(dest).trim().toLowerCase();
+      const match = DESTINATIONS.find(
+        (d) => d.id.toLowerCase() === cleanLower || d.name.toLowerCase() === cleanLower
+      );
+      if (match) {
+        setSelectedDestination(match);
+      } else {
+        setSelectedDestination({
+          id: `custom-${cleanLower.replace(/[^a-z0-9]/g, "-")}`,
+          name: String(dest).trim(),
+          state: "Custom Destination",
+          isCustom: true,
+          image: "/destinations/default.jpg",
+          distance: "Calculating road distance...",
+          distanceKm: 0,
+          nearbyStops: [],
+        });
+      }
+    }
+  }, []);
+
+  // Sync selected destination when navigating with destination params
   const [showFleetGallery, setShowFleetGallery] = useState(false);
   useEffect(() => {
     const destParam =
@@ -136,17 +238,7 @@ export default function BookPage() {
       searchParams.get("route") ||
       location.state?.destination;
     if (destParam) {
-      const cleanDest = String(destParam).trim().toLowerCase();
-      const match = DESTINATIONS.find(
-        (d) =>
-          d.id.toLowerCase() === cleanDest ||
-          d.name.toLowerCase() === cleanDest ||
-          cleanDest.includes(d.name.toLowerCase()) ||
-          d.name.toLowerCase().includes(cleanDest)
-      );
-      if (match) {
-        setSelectedDestId(match.id);
-      }
+      handleSelectDestination(destParam);
     }
 
     const pickupParam =
@@ -281,11 +373,6 @@ export default function BookPage() {
     return resolveFleetVehicle(selectedVehicleId);
   }, [selectedVehicleId, resolveFleetVehicle]);
 
-  const currentDestination = useMemo(() => {
-    if (!selectedDestId) return null;
-    return DESTINATIONS.find((d) => d.id === selectedDestId) || null;
-  }, [selectedDestId]);
-
   // Primary ordered route waypoints for corridor validation
   const primaryWaypoints = useMemo(() => {
     const waypoints = [];
@@ -321,7 +408,7 @@ export default function BookPage() {
       const removedStops = [];
 
       for (const stop of prevStops) {
-        if (stop.isPrimary) {
+        if (stop.isPrimary || stop.isCustom) {
           validStops.push(stop);
         } else {
           const check = validateCustomStopAgainstRoute(stop, activeRoute);
@@ -347,13 +434,18 @@ export default function BookPage() {
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [termsError, setTermsError] = useState(false);
 
+  // Live road distance calculation state
+  const [isCalculatingDistance, setIsCalculatingDistance] = useState(false);
+  const [distanceError, setDistanceError] = useState("");
+  const [liveRouteData, setLiveRouteData] = useState(null);
+
   const tripDaysCount = useMemo(() => {
     if (!tripStartDate || !tripEndDate) return 0;
     return calculateTripDays(tripStartDate, tripEndDate);
   }, [tripStartDate, tripEndDate]);
 
-  // Authoritative Normalized Route Itinerary & Road Distance Calculation
-  const authoritativeRoute = useMemo(() => {
+  // Authoritative Normalized Route Itinerary & Road Distance Calculation (instant sync baseline)
+  const syncAuthoritativeRoute = useMemo(() => {
     if (!currentDestination) {
       return {
         orderedItinerary: pickupLocation?.trim()
@@ -380,15 +472,68 @@ export default function BookPage() {
     });
   }, [pickupLocation, currentDestination, userStops]);
 
+  // Live Road Route Distance Calculation via OSRM / Google Directions API
+  const liveCalcRef = useRef(0);
+  const calculateLiveRoadRoute = useCallback(() => {
+    if (!currentDestination) {
+      setLiveRouteData(null);
+      setIsCalculatingDistance(false);
+      setDistanceError("");
+      return;
+    }
+
+    const reqId = ++liveCalcRef.current;
+    const controller = new AbortController();
+    setIsCalculatingDistance(true);
+    setDistanceError("");
+
+    calculateAuthoritativeRouteLive(
+      {
+        origin: pickupLocation || "Bangalore, Karnataka",
+        destination: currentDestination.name,
+        userStops: userStops,
+        tripType: "round-trip",
+      },
+      controller.signal
+    )
+      .then((res) => {
+        if (reqId === liveCalcRef.current && res && res.totalDistanceKm > 0) {
+          setLiveRouteData(res);
+          setIsCalculatingDistance(false);
+        }
+      })
+      .catch((err) => {
+        if (err?.name !== "AbortError" && reqId === liveCalcRef.current) {
+          console.warn("Live route calculation notice:", err);
+          setIsCalculatingDistance(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [pickupLocation, currentDestination?.name, userStops]);
+
+  useEffect(() => {
+    const cleanup = calculateLiveRoadRoute();
+    return cleanup;
+  }, [calculateLiveRoadRoute]);
+
+  const authoritativeRoute = liveRouteData || syncAuthoritativeRoute;
+
   // Calculate exact distances for destination and added stops
   const destinationDistanceKm = useMemo(() => {
     if (!currentDestination) return 0;
+    if (authoritativeRoute.legs && authoritativeRoute.legs.length > 0) {
+      const destLeg = authoritativeRoute.legs.find(
+        (l) => l.to?.toLowerCase() === currentDestination.name.toLowerCase()
+      );
+      if (destLeg && destLeg.distanceKm > 0) return destLeg.distanceKm;
+    }
     if (typeof currentDestination.distanceKm === "number" && currentDestination.distanceKm > 0) {
       return currentDestination.distanceKm;
     }
     const match = String(currentDestination.distance || "").match(/(\d+)/);
     return match ? parseInt(match[1], 10) : 0;
-  }, [currentDestination]);
+  }, [currentDestination, authoritativeRoute]);
 
   const stopsDistanceKm = useMemo(() => {
     return userStops.reduce((sum, stop) => {
@@ -457,46 +602,21 @@ export default function BookPage() {
   // Itinerary helper actions
   const handleAddStop = (stop) => {
     setErrorMessage("");
+    const stopName = (stop.name || stop.id || String(stop)).trim();
+    if (!stopName) return;
 
-    // 1. If it's a Major Primary City, allow adding it to expand the itinerary route
-    if (stop.isPrimary) {
-      if (
-        currentDestination &&
-        (stop.id === currentDestination.id ||
-          stop.name?.toLowerCase() === currentDestination.name?.toLowerCase())
-      ) {
-        setErrorMessage(`"${stop.name}" is already your primary destination.`);
-        return;
-      }
-
-      if (pickupLocation && isSameLocation(stop, pickupLocation)) {
-        setErrorMessage(
-          `"${stop.name}" matches your pickup origin (${pickupLocation.split(",")[0]}).`
-        );
-        return;
-      }
-
-      setUserStops((prev) => {
-        if (
-          prev.some(
-            (s) =>
-              s.id === stop.id ||
-              s.name?.toLowerCase() === stop.name?.toLowerCase()
-          )
-        ) {
-          return prev;
-        }
-        return [...prev, { ...stop, isPrimary: true }];
-      });
+    if (
+      currentDestination &&
+      (stop.id === currentDestination.id ||
+        stopName.toLowerCase() === currentDestination.name?.toLowerCase())
+    ) {
+      setErrorMessage(`"${stopName}" is already your destination.`);
       return;
     }
 
-    // 2. Regular sightseeing and custom stops: strictly enforce proximity to destination and route corridor
-    const validation = validateCustomStopAgainstRoute(stop, primaryWaypoints);
-    if (!validation.isValid) {
+    if (pickupLocation && isSameLocation(stopName, pickupLocation)) {
       setErrorMessage(
-        validation.reason ||
-        `"${stop.name || stop}" is too far from your destination and route. Please choose a nearby sightseeing stop or place along your trip.`
+        `"${stopName}" matches your pickup origin (${pickupLocation.split(",")[0]}).`
       );
       return;
     }
@@ -506,12 +626,28 @@ export default function BookPage() {
         prev.some(
           (s) =>
             s.id === stop.id ||
-            s.name?.toLowerCase() === stop.name?.toLowerCase()
+            s.name?.toLowerCase() === stopName.toLowerCase()
         )
       ) {
+        setErrorMessage(`"${stopName}" is already in your stops.`);
         return prev;
       }
-      return [...prev, stop];
+      return [
+        ...prev,
+        {
+          id: stop.id || `stop-${Date.now()}-${stopName.toLowerCase().replace(/[^a-z0-9]/g, "-")}`,
+          name: stopName,
+          image: stop.image,
+          alt: stop.alt || stopName,
+          distance: stop.distance || "En-route",
+          distanceKm: stop.distanceKm || 0,
+          categoryName: stop.categoryName || (stop.isCustom ? "Custom Stop" : "Sightseeing Stop"),
+          isPrimary: Boolean(stop.isPrimary),
+          isCustom: Boolean(stop.isCustom || !stop.category),
+          lat: stop.lat,
+          lng: stop.lon || stop.lng,
+        },
+      ];
     });
   };
 
@@ -978,124 +1114,34 @@ export default function BookPage() {
 
 
         {/* ========================================================
-            1. OPTIONAL EXPANDABLE FLEET GALLERY (When user clicks toggle: Compare Specs)
+            1. SELECTED FLEET SUMMARY (When pre-selected from Homepage)
            ======================================================== */}
-        <AnimatePresence>
-          {showFleetGallery && (
-            <motion.section
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.25 }}
-              className="rounded-3xl bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] p-6 sm:p-8 shadow-sm space-y-5 overflow-hidden"
-            >
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-heading font-extrabold text-lg sm:text-xl text-charcoal dark:text-white uppercase tracking-tight">
-                    AVAILABLE FLEET MODELS
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Click any vehicle card to select it for your journey.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowFleetGallery(false)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#152436] text-slate-500 hover:text-charcoal dark:hover:text-white text-xs font-bold transition-colors cursor-pointer"
-                >
-                  Close Gallery
-                </button>
-              </div>
-
-              {fleetsLoading ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5 sm:gap-4.5">
-                  {[1, 2, 3, 4, 5, 6].map((i) => (
-                    <div key={i} className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E2E42] bg-white dark:bg-[#0E1A29] animate-pulse space-y-2.5">
-                      <div className="w-full aspect-[16/10] bg-slate-200 dark:bg-[#1E2E42] rounded-lg" />
-                      <div className="h-3.5 bg-slate-200 dark:bg-[#1E2E42] rounded w-3/4 mx-auto" />
-                    </div>
-                  ))}
-                </div>
-              ) : fleetsError ? (
-                <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 text-xs font-semibold text-center">
-                  {fleetsError}
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 sm:gap-4 md:gap-5">
-                  {fleets.map((vehicle) => {
-                    const isSelected =
-                      vehicle.id?.toLowerCase() === selectedVehicleId?.toLowerCase() ||
-                      vehicle.name?.toLowerCase() === selectedVehicle?.name?.toLowerCase() ||
-                      vehicle.id === selectedVehicle?.id;
-                    const priceDisplay = getVehiclePriceDisplay(vehicle);
-
-                    return (
-                      <div
-                        key={vehicle.id || vehicle.name}
-                        role="button"
-                        tabIndex={0}
-                        aria-selected={isSelected}
-                        onClick={() => {
-                          setSelectedVehicleId(vehicle.id);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            setSelectedVehicleId(vehicle.id);
-                          }
-                        }}
-                        className={`p-2.5 sm:p-3.5 rounded-2xl border transition-all duration-200 flex flex-col justify-between cursor-pointer select-none group ${
-                          isSelected
-                            ? "bg-white dark:bg-[#0E1A29] border-orange ring-2 ring-orange/30 shadow-md"
-                            : "bg-white dark:bg-[#0E1A29] border-[#E2E8F0] dark:border-[#1E2E42] hover:border-orange/60 hover:shadow-md"
-                        }`}
-                      >
-                        <div className="relative w-full aspect-[16/10] mb-2 sm:mb-3 overflow-hidden rounded-xl bg-slate-100 dark:bg-[#152436] border border-slate-200/60 dark:border-slate-800">
-                          {isSelected && (
-                            <div className="absolute inset-x-0 top-0 z-10 h-5 sm:h-5.5 bg-orange text-white flex items-center justify-center font-heading font-semibold text-[10px] uppercase tracking-wide pointer-events-none">
-                              Selected
-                            </div>
-                          )}
-                          <VehicleCardImage
-                            vehicleId={vehicle.id}
-                            vehicleName={vehicle.name}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          />
-                        </div>
-
-                        <div className="text-center pt-1.5 sm:pt-2 border-t border-slate-100 dark:border-[#1E2E42]">
-                          <div className="flex items-center justify-center gap-1 sm:gap-1.5 flex-wrap">
-                            <h4 className="font-heading font-semibold text-xs sm:text-sm text-charcoal dark:text-white truncate max-w-full">
-                              {vehicle.name}
-                            </h4>
-                            {vehicle.seats && (
-                              <span className="text-[10px] font-medium px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                                {String(vehicle.seats).replace(/seats?/i, "s").replace(/\+1/g, "")}
-                              </span>
-                            )}
-                          </div>
-                          <p className="font-mono font-bold text-xs sm:text-sm text-orange mt-0.5 sm:mt-1">
-                            {priceDisplay}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </motion.section>
-          )}
-        </AnimatePresence>
+        {hasHomepageSelectedFleet && (
+          <section id="fleet-section" className="w-full">
+            <SelectedFleetCard
+              selectedFleet={homepageSelectedFleet}
+              dynamicFleets={fleets}
+              onChangeVehicle={() => {
+                clearSelectedFleet();
+                setHomepageSelectedFleet(null);
+              }}
+              onContinueBooking={() => {
+                const el = document.getElementById("journey-builder-section");
+                if (el) el.scrollIntoView({ behavior: "smooth" });
+              }}
+            />
+          </section>
+        )}
 
         {/* ========================================================
             2. PRIMARY WORKSPACE: MY JOURNEY (Full-width, prominent)
            ======================================================== */}
-        <section className="w-full">
+        <section id="journey-builder-section" className="w-full">
           <FleetJourneyBuilder
             pickupLocation={pickupLocation}
             onChangePickupLocation={setPickupLocation}
             destination={currentDestination}
-            onChangeDestination={(destId) => setSelectedDestId(destId)}
+            onChangeDestination={handleSelectDestination}
             selectedStops={userStops}
             selectedVehicle={selectedVehicle}
             onSelectVehicle={(vehicleId) => setSelectedVehicleId(vehicleId)}
@@ -1117,6 +1163,12 @@ export default function BookPage() {
             onClearAllStops={handleClearAllStops}
             showFleetGallery={showFleetGallery}
             onToggleFleetGallery={() => setShowFleetGallery((prev) => !prev)}
+            hasHomepageSelectedFleet={hasHomepageSelectedFleet}
+            totalDistanceKm={authoritativeRoute.totalDistanceKm}
+            legs={authoritativeRoute.legs}
+            isCalculatingDistance={isCalculatingDistance}
+            distanceError={distanceError}
+            onRetryCalculateDistance={calculateLiveRoadRoute}
           />
         </section>
 

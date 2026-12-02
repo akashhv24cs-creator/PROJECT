@@ -1,74 +1,168 @@
-import { useState } from "react";
-import { AlertCircle, CheckCircle, XCircle, Clock, MapPin, Phone, Mail, User, IndianRupee } from "lucide-react";
-import { approveBookingCancellation, rejectBookingCancellation } from "../../services/booking.service";
-import { useAuth } from "../../hooks/useAuth";
+import { useState, useMemo } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  IndianRupee,
+  ShieldCheck,
+  MapPin,
+  Calendar,
+  AlertTriangle,
+  User,
+  Phone,
+  Mail,
+  X,
+  RefreshCw,
+  Search,
+} from "lucide-react";
+import {
+  approveBookingCancellation,
+  rejectBookingCancellation,
+} from "../../services/booking.service";
+import {
+  formatINR,
+  formatDisplayDate,
+  calculateRefundPolicyEstimate,
+} from "../services/adminData.service";
 
-export default function CancellationsTab({ pendingCancellations = [], onRefresh }) {
-  const { currentUser } = useAuth();
-  const [actingBookingId, setActingBookingId] = useState(null);
+export default function CancellationsTab({
+  bookings = [],
+  currentUser,
+  onRefresh,
+  onSelectBooking,
+}) {
+  const [activeSubTab, setActiveSubTab] = useState("pending"); // "pending", "approved", "rejected", "processing"
+  const [search, setSearch] = useState("");
+  const [actionInProgress, setActionInProgress] = useState(null);
   const [notification, setNotification] = useState(null);
 
-  // Reject Modal state
+  // Modal States
+  const [approvingBooking, setApprovingBooking] = useState(null);
   const [rejectingBooking, setRejectingBooking] = useState(null);
   const [adminRemarks, setAdminRemarks] = useState("");
   const [remarksError, setRemarksError] = useState("");
 
-  // Approve Modal state
-  const [approvingBooking, setApprovingBooking] = useState(null);
+  // Categorize bookings cleanly into 3 distinct logical sections
+  const pendingRequests = useMemo(() => {
+    return bookings.filter(
+      (b) =>
+        b.cancellation?.status === "pending" ||
+        (b.status === "cancellation_requested" && b.cancellation?.status !== "approved" && b.cancellation?.status !== "rejected")
+    );
+  }, [bookings]);
 
+  const approvedCancellations = useMemo(() => {
+    return bookings.filter(
+      (b) => b.cancellation?.status === "approved"
+    );
+  }, [bookings]);
+
+  const rejectedCancellations = useMemo(() => {
+    return bookings.filter(
+      (b) => b.cancellation?.status === "rejected"
+    );
+  }, [bookings]);
+
+  const processingCancellations = useMemo(() => {
+    return bookings.filter(
+      (b) =>
+        b.status === "cancellation_processing" ||
+        b.bookingStatus === "cancellation_processing" ||
+        b.cancellation?.status === "processing"
+    );
+  }, [bookings]);
+
+  // Current list based on active sub-tab
+  const currentList = useMemo(() => {
+    let list = [];
+    if (activeSubTab === "pending") list = pendingRequests;
+    else if (activeSubTab === "approved") list = approvedCancellations;
+    else if (activeSubTab === "rejected") list = rejectedCancellations;
+    else if (activeSubTab === "processing") list = processingCancellations;
+
+    if (!search.trim()) return list;
+    const q = search.toLowerCase().trim();
+    return list.filter((b) => {
+      const code = (b.bookingId || b.id || "").toLowerCase();
+      const name = (b.customerName || "").toLowerCase();
+      const phone = (b.customerPhone || "").toLowerCase();
+      const dest = (b.destination || "").toLowerCase();
+      const reason = (b.cancellation?.reason || "").toLowerCase();
+      const remarks = (b.cancellation?.adminRemarks || "").toLowerCase();
+      const vehicle = (b.selectedVehicle?.name || "").toLowerCase();
+      return (
+        code.includes(q) ||
+        name.includes(q) ||
+        phone.includes(q) ||
+        dest.includes(q) ||
+        reason.includes(q) ||
+        remarks.includes(q) ||
+        vehicle.includes(q)
+      );
+    });
+  }, [activeSubTab, pendingRequests, approvedCancellations, rejectedCancellations, search]);
+
+  // Handle Approve
   const handleConfirmApprove = async () => {
-    if (!approvingBooking) return;
-    const bookingId = approvingBooking.bookingId || approvingBooking.id;
-    setActingBookingId(bookingId);
+    if (!approvingBooking || actionInProgress) return;
+    const bookingCode = approvingBooking.id || approvingBooking.bookingId;
+    setActionInProgress(bookingCode);
     setNotification(null);
 
     try {
-      const res = await approveBookingCancellation(currentUser?.uid || "admin", bookingId);
-      if (res.success) {
+      const res = await approveBookingCancellation(
+        currentUser?.uid || "admin",
+        bookingCode
+      );
+
+      if (res && res.success) {
         setNotification({
           type: "success",
-          message: `Booking #${bookingId} cancellation approved and refund processed successfully.`,
+          message: `Booking #${bookingCode} cancellation approved. Refund of ₹${res.refundAmount || 0} recorded (Status: ${res.refundStatus || "Processing"}).`,
         });
         setApprovingBooking(null);
         if (onRefresh) onRefresh();
       } else {
         setNotification({
           type: "error",
-          message: res.error || "Failed to approve cancellation request.",
+          message: res?.error || "Failed to approve cancellation request.",
         });
       }
     } catch (err) {
-      console.error("Approve cancellation failed:", err);
+      console.error("Approve cancellation error:", err);
       setNotification({
         type: "error",
-        message: "An unexpected error occurred while communicating with backend.",
+        message: err.message || "An unexpected error occurred while processing approval.",
       });
     } finally {
-      setActingBookingId(null);
+      setActionInProgress(null);
     }
   };
 
+  // Handle Reject
   const handleConfirmReject = async () => {
-    if (!rejectingBooking) return;
+    if (!rejectingBooking || actionInProgress) return;
     if (!adminRemarks.trim() || adminRemarks.trim().length < 5) {
-      setRemarksError("Please provide administrative remarks (minimum 5 characters).");
+      setRemarksError("Please provide an administrative reason (minimum 5 characters).");
       return;
     }
 
-    const bookingId = rejectingBooking.bookingId || rejectingBooking.id;
-    setActingBookingId(bookingId);
+    const bookingCode = rejectingBooking.id || rejectingBooking.bookingId;
+    setActionInProgress(bookingCode);
     setNotification(null);
 
     try {
       const res = await rejectBookingCancellation(
         currentUser?.uid || "admin",
-        bookingId,
+        bookingCode,
         adminRemarks.trim()
       );
-      if (res.success) {
+
+      if (res && res.success) {
         setNotification({
           type: "success",
-          message: `Booking #${bookingId} cancellation rejected. Booking restored to confirmed state.`,
+          message: `Booking #${bookingCode} cancellation rejected. Booking restored to ${res.status || "confirmed"} status.`,
         });
         setRejectingBooking(null);
         setAdminRemarks("");
@@ -77,145 +171,382 @@ export default function CancellationsTab({ pendingCancellations = [], onRefresh 
       } else {
         setNotification({
           type: "error",
-          message: res.error || "Failed to reject cancellation request.",
+          message: res?.error || "Failed to reject cancellation request.",
         });
       }
     } catch (err) {
-      console.error("Reject cancellation failed:", err);
+      console.error("Reject cancellation error:", err);
       setNotification({
         type: "error",
-        message: "An unexpected error occurred while communicating with backend.",
+        message: err.message || "An unexpected error occurred while rejecting cancellation.",
       });
     } finally {
-      setActingBookingId(null);
+      setActionInProgress(null);
     }
   };
 
   return (
-    <div className="pb-24">
-      {/* Header */}
-      <section className="bg-white border-b border-[#E0E0E0] px-4 py-4 md:px-6">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold font-display text-[#2C2C2C]">
-              Cancellation Requests
-            </h2>
-            <p className="text-xs text-[#808080]">
-              Review and approve customer cancellation requests stored in Firestore
-            </p>
-          </div>
-          <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
-            {pendingCancellations.length} Pending
-          </span>
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold font-display text-slate-900 dark:text-white">
+            Cancellation & Refund Governance
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Admin review queue with automated Razorpay refund bracket policy
+          </p>
         </div>
-      </section>
 
-      <div className="max-w-4xl mx-auto px-4 py-4 md:px-6 space-y-4">
-        {/* Alerts */}
-        {notification && (
-          <div
-            className={`p-3.5 rounded-xl text-xs font-semibold flex items-center justify-between ${
-              notification.type === "success"
-                ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                : "bg-rose-50 text-rose-800 border border-rose-200"
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onRefresh}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition-colors cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Sync Live Queue</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Alert Notification */}
+      {notification && (
+        <div
+          className={`p-4 rounded-2xl text-xs font-semibold flex items-center justify-between shadow-xs ${
+            notification.type === "success"
+              ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+              : "bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {notification.type === "success" ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            )}
+            <span>{notification.message}</span>
+          </div>
+          <button
+            onClick={() => setNotification(null)}
+            className="text-xs font-bold hover:underline ml-4"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Sub-Tab Navigation Bar & Search */}
+      <div className="bg-white dark:bg-[#0F172A] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        {/* Navigation Tabs */}
+        <div className="flex items-center gap-2 overflow-x-auto text-xs font-semibold">
+          <button
+            onClick={() => setActiveSubTab("pending")}
+            className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer ${
+              activeSubTab === "pending"
+                ? "bg-[#E87B2C] text-white shadow-xs font-bold"
+                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900"
             }`}
           >
-            <span>{notification.message}</span>
-            <button
-              onClick={() => setNotification(null)}
-              className="text-xs font-bold hover:underline"
+            <span>Pending Review</span>
+            <span
+              className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                activeSubTab === "pending"
+                  ? "bg-white text-[#E87B2C]"
+                  : "bg-amber-100 text-amber-800"
+              }`}
             >
-              Dismiss
-            </button>
-          </div>
-        )}
+              {pendingRequests.length}
+            </span>
+          </button>
 
-        {/* Requests List */}
-        {pendingCancellations.length === 0 ? (
-          <div className="text-center py-16 bg-white rounded-2xl border border-[#E0E0E0] p-6">
-            <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 mx-auto flex items-center justify-center mb-3">
-              <CheckCircle className="w-6 h-6" />
-            </div>
-            <h3 className="font-bold text-sm text-[#2C2C2C]">No Pending Requests</h3>
-            <p className="text-xs text-[#808080] mt-1">
-              All customer cancellation requests have been processed.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {pendingCancellations.map((booking) => {
-              const bookingCode = booking.bookingId || booking.id;
-              const reason =
-                booking.cancellation?.reason ||
-                booking.cancellationReason ||
-                booking.reason ||
-                "Change in travel plans";
-              const requestedAt =
-                booking.cancellation?.requestedAt || booking.updatedAt;
-              const fare = Number(booking.totalFare || booking.fare || 0);
-              const dest =
-                booking.destination ||
-                (Array.isArray(booking.majorDestinations)
-                  ? booking.majorDestinations[0]
-                  : "Outstation Trip");
-              const isActing = actingBookingId === bookingCode;
+          <button
+            onClick={() => setActiveSubTab("approved")}
+            className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer ${
+              activeSubTab === "approved"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-bold"
+                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900"
+            }`}
+          >
+            <span>Approved ({approvedCancellations.length})</span>
+          </button>
 
-              return (
-                <div
-                  key={bookingCode}
-                  className="bg-white border border-[#E0E0E0] rounded-2xl p-4 sm:p-5 shadow-2xs hover:border-[#E87B2C]/40 transition-all space-y-3.5"
-                >
-                  {/* Top Bar */}
-                  <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#F0F0F0]">
+          <button
+            onClick={() => setActiveSubTab("rejected")}
+            className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer ${
+              activeSubTab === "rejected"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-bold"
+                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900"
+            }`}
+          >
+            <span>Rejected ({rejectedCancellations.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveSubTab("processing")}
+            className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer ${
+              activeSubTab === "processing"
+                ? "bg-amber-600 text-white shadow-xs font-bold"
+                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900"
+            }`}
+          >
+            <span>Processing / Stuck</span>
+            <span
+              className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                activeSubTab === "processing"
+                  ? "bg-white text-amber-700"
+                  : "bg-amber-100 text-amber-800"
+              }`}
+            >
+              {processingCancellations.length}
+            </span>
+          </button>
+        </div>
+
+        {/* Search filter */}
+        <div className="relative w-full md:w-64">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search cancellations..."
+            className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#E87B2C]"
+          />
+        </div>
+      </div>
+
+      {/* Main Content Area */}
+      {currentList.length === 0 ? (
+        <div className="py-16 text-center bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-2">
+          <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
+          <h3 className="font-bold text-sm text-slate-800 dark:text-white">
+            Queue Clear
+          </h3>
+          <p className="text-xs text-slate-400 max-w-sm mx-auto">
+            {activeSubTab === "pending"
+              ? "All customer booking cancellation requests have been reviewed."
+              : `No ${activeSubTab} cancellations found.`}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {currentList.map((booking) => {
+            const bookingCode = booking.bookingId || booking.id;
+            const isActing = actionInProgress === bookingCode;
+            const refundEstimate = calculateRefundPolicyEstimate(booking);
+
+            return (
+              <div
+                key={bookingCode}
+                className="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs hover:border-[#E87B2C]/50 transition-all space-y-4"
+              >
+                {/* Header row: ID, Customer & Fare */}
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">
+                        #{bookingCode}
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                          activeSubTab === "pending"
+                            ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                            : activeSubTab === "approved"
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                            : "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                        }`}
+                      >
+                        {activeSubTab === "pending" ? "Awaiting Review" : activeSubTab === "approved" ? "Approved" : "Rejected"}
+                      </span>
+                      {activeSubTab === "rejected" && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          Restored Status: <strong className="capitalize">{booking.status}</strong>
+                        </span>
+                      )}
+                    </div>
+
+                    <h4 className="font-bold text-sm text-slate-900 dark:text-white mt-1">
+                      {booking.pickupLocation} → {booking.destination}
+                    </h4>
+
+                    <div className="flex items-center gap-3 text-xs text-slate-500 mt-1 flex-wrap">
+                      <span>Customer: <strong className="text-slate-800 dark:text-slate-200">{booking.customerName}</strong></span>
+                      {booking.customerPhone !== "Not provided" && (
+                        <span>Phone: <strong className="text-slate-800 dark:text-slate-200">{booking.customerPhone}</strong></span>
+                      )}
+                      <span>Vehicle: <strong className="text-slate-800 dark:text-slate-200">{booking.selectedVehicle?.name || "Standard Fleet"} ({booking.selectedVehicle?.type || "Sedan"})</strong></span>
+                      <span>Departure: {formatDisplayDate(booking.travelDate)} ({booking.travelTime})</span>
+                    </div>
+                  </div>
+
+                  <div className="text-left sm:text-right shrink-0">
+                    <span className="text-[10px] text-slate-400 uppercase font-bold block">
+                      Total Fare
+                    </span>
+                    <span className="text-base font-bold font-mono text-[#E87B2C]">
+                      {formatINR(booking.totalFare)}
+                    </span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium block">
+                      Advance Paid: {formatINR(refundEstimate ? refundEstimate.collectedAmount : booking.advanceAmount)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Reason Box */}
+                <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/60">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400 block mb-1">
+                    Customer's Stated Cancellation Reason
+                  </span>
+                  <p className="text-xs text-slate-800 dark:text-slate-200 font-medium italic">
+                    "{booking.cancellation?.reason || booking.cancellationReason || "Change in travel schedule"}"
+                  </p>
+                  {(booking.cancellation?.details || booking.cancellationDescription) && (
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                      Additional Explanation: {booking.cancellation?.details || booking.cancellationDescription}
+                    </p>
+                  )}
+                  <div className="flex items-center gap-3 text-[10px] text-amber-700 dark:text-amber-400 mt-2 font-medium flex-wrap">
+                    <div className="flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      <span>Request Date: {formatDisplayDate(booking.cancellation?.requestedAt || booking.cancellationRequestedAt, true)}</span>
+                    </div>
+                    {(booking.cancellation?.requestedBy || booking.userId) && (
+                      <span>Requested by UID: {booking.cancellation?.requestedBy || booking.userId}</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Policy Calculation Grid for Pending */}
+                {activeSubTab === "pending" && refundEstimate && (
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-[#808080]">#{bookingCode}</span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
-                          Awaiting Review
+                      <span className="text-[10px] text-slate-400 font-bold uppercase block">
+                        Policy Bracket
+                      </span>
+                      <p className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
+                        {refundEstimate.bracketTitle}
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        ({refundEstimate.hoursRemaining > 0 ? `${refundEstimate.hoursRemaining}h before departure` : "Past departure"})
+                      </p>
+                    </div>
+
+                    <div>
+                      <span className="text-[10px] text-slate-400 font-bold uppercase block">
+                        Amount Paid
+                      </span>
+                      <p className="font-bold text-slate-800 dark:text-slate-200 font-mono mt-0.5">
+                        {formatINR(refundEstimate.collectedAmount)}
+                      </p>
+                      <p className="text-[10px] text-slate-400">Method: {booking.paymentMethod || "Razorpay"}</p>
+                    </div>
+
+                    <div>
+                      <span className="text-[10px] text-slate-400 font-bold uppercase block">
+                        Policy Deduction
+                      </span>
+                      <p className="font-bold text-rose-600 font-mono mt-0.5">
+                        - {formatINR(refundEstimate.deductionAmount)}
+                      </p>
+                      <p className="text-[10px] text-slate-400 truncate" title={refundEstimate.deductionRule}>
+                        {refundEstimate.deductionRule}
+                      </p>
+                    </div>
+
+                    <div>
+                      <span className="text-[10px] text-slate-400 font-bold uppercase block">
+                        Calculated Refund
+                      </span>
+                      <p className="font-extrabold text-emerald-600 dark:text-emerald-400 font-mono text-base mt-0.5">
+                        {formatINR(refundEstimate.eligibleRefund)}
+                      </p>
+                      <p className="text-[10px] text-slate-400">Via original payment method</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Approved Cancellation Audit View */}
+                {activeSubTab === "approved" && booking.cancellation && (
+                  <div className="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/60 text-xs space-y-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-100 dark:border-emerald-900/60 pb-2">
+                      <div className="space-y-0.5">
+                        <span className="text-[10px] uppercase font-bold text-emerald-800 dark:text-emerald-400 block">
+                          Approval Record
+                        </span>
+                        <p className="text-slate-700 dark:text-slate-300">
+                          Approval Date: <strong>{formatDisplayDate(booking.cancellation.reviewedAt, true)}</strong>
+                        </p>
+                        <p className="text-slate-500">
+                          Approved by Admin: <strong>{booking.cancellation.reviewedBy || "Authorized Administrator"}</strong>
+                        </p>
+                      </div>
+
+                      <div className="text-left sm:text-right">
+                        <span className="text-[10px] uppercase font-bold text-emerald-800 dark:text-emerald-400 block">
+                          Refund Settlement
+                        </span>
+                        <p className="font-bold font-mono text-base text-emerald-600 dark:text-emerald-400">
+                          {formatINR(booking.cancellation.refundAmount ?? booking.refundAmount ?? 0)}
+                        </p>
+                        <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 inline-block mt-0.5">
+                          Status: {booking.cancellation.refundStatus || booking.refundStatus || "completed"}
                         </span>
                       </div>
-                      <h4 className="font-bold text-sm text-[#2C2C2C] mt-1">
-                        {booking.startLocation || "Bangalore"} → {dest}
-                      </h4>
-                      <div className="flex items-center gap-3 text-xs text-[#808080] mt-1 flex-wrap">
-                        <span>Customer: <strong>{booking.customerName || "Customer"}</strong></span>
-                        {booking.customerPhone && <span>Phone: {booking.customerPhone}</span>}
-                        {booking.customerEmail && <span>Email: {booking.customerEmail}</span>}
+                    </div>
+
+                    {booking.cancellation.adminRemarks && (
+                      <p className="text-slate-700 dark:text-slate-300 text-xs italic">
+                        Admin Remarks: "{booking.cancellation.adminRemarks}"
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Rejected Cancellation Audit View */}
+                {activeSubTab === "rejected" && booking.cancellation && (
+                  <div className="p-3.5 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200/80 dark:border-rose-800/60 text-xs space-y-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-rose-100 dark:border-rose-900/60 pb-2">
+                      <div className="space-y-0.5">
+                        <span className="text-[10px] uppercase font-bold text-rose-800 dark:text-rose-400 block">
+                          Rejection Record
+                        </span>
+                        <p className="text-slate-700 dark:text-slate-300">
+                          Rejection Date: <strong>{formatDisplayDate(booking.cancellation.reviewedAt, true)}</strong>
+                        </p>
+                        <p className="text-slate-500">
+                          Rejected by Admin: <strong>{booking.cancellation.reviewedBy || "Authorized Administrator"}</strong>
+                        </p>
+                      </div>
+
+                      <div className="text-left sm:text-right">
+                        <span className="text-[10px] uppercase font-bold text-slate-500 block">
+                          Restored Status
+                        </span>
+                        <span className="font-bold text-sm text-slate-800 dark:text-slate-200 capitalize">
+                          {booking.status}
+                        </span>
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0">
-                      <span className="text-[10px] font-bold text-[#808080] uppercase block">Booking Amount</span>
-                      <span className="text-base font-bold font-mono text-[#E87B2C]">
-                        ₹{fare.toLocaleString("en-IN")}
+                    <div className="pt-1">
+                      <span className="text-[10px] uppercase font-bold text-rose-800 dark:text-rose-400 block mb-0.5">
+                        Administrative Explanation *
                       </span>
-                      <span className="text-[10px] text-[#808080] block">
-                        {booking.selectedVehicle?.name || booking.fleetType || "Standard"}
-                      </span>
+                      <p className="text-slate-800 dark:text-slate-200 font-medium">
+                        "{booking.cancellation.adminRemarks || "Request rejected per operational cancellation policy."}"
+                      </p>
                     </div>
                   </div>
+                )}
 
-                  {/* Reason Box */}
-                  <div className="p-3 bg-amber-50 rounded-xl border border-amber-200/80">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 block mb-1">
-                      Customer's Cancellation Reason
-                    </span>
-                    <p className="text-xs text-[#2C2C2C] font-medium leading-relaxed">
-                      "{reason}"
-                    </p>
-                    <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-amber-700">
-                      <Clock className="w-3 h-3" />
-                      <span>Submitted: {requestedAt ? new Date(requestedAt).toLocaleString("en-IN") : "Recent"}</span>
-                    </div>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex items-center justify-end gap-2.5 pt-1">
+                {/* Action Buttons for Pending Requests */}
+                {activeSubTab === "pending" && (
+                  <div className="flex items-center justify-end gap-3 pt-2">
                     <button
                       type="button"
                       disabled={isActing}
                       onClick={() => setRejectingBooking(booking)}
-                      className="px-3.5 py-2 rounded-lg border border-rose-300 text-rose-600 hover:bg-rose-50 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                      className="px-4 py-2 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
                     >
                       Reject Request
                     </button>
@@ -224,94 +555,126 @@ export default function CancellationsTab({ pendingCancellations = [], onRefresh 
                       type="button"
                       disabled={isActing}
                       onClick={() => setApprovingBooking(booking)}
-                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs hover:shadow-sm transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs hover:shadow-sm transition-all disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
                     >
                       {isActing ? (
                         <div className="w-3.5 h-3.5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
                       ) : (
-                        <CheckCircle className="w-3.5 h-3.5" />
+                        <CheckCircle2 className="w-3.5 h-3.5" />
                       )}
-                      <span>Approve & Refund</span>
+                      <span>Approve & Refund {refundEstimate ? `(${formatINR(refundEstimate.eligibleRefund)})` : ""}</span>
                     </button>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* APPROVE CONFIRMATION MODAL */}
       {approvingBooking && (
-        <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="relative w-full max-w-md bg-white rounded-2xl p-6 shadow-xl border border-[#E0E0E0]">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3">
-              <CheckCircle className="w-5 h-5" />
+        <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+          <div className="relative w-full max-w-md bg-white dark:bg-[#0F172A] rounded-2xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100">
+            <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center mb-3">
+              <CheckCircle2 className="w-5 h-5" />
             </div>
-            <h3 className="font-bold text-base text-[#2C2C2C] font-display">
-              Approve Cancellation for #{approvingBooking.bookingId || approvingBooking.id}?
+
+            <h3 className="font-bold text-base text-slate-900 dark:text-white font-display">
+              Confirm Cancellation Approval
             </h3>
-            <p className="text-xs text-[#808080] mt-1 mb-4 leading-relaxed">
-              This will update the Firestore document status to <strong>cancelled</strong>, execute the automated refund logic via Razorpay (if eligible), and notify the customer.
+
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4 leading-relaxed">
+              This will authoritatively cancel booking <strong>#{approvingBooking.bookingId || approvingBooking.id}</strong> in Firestore, execute the Razorpay refund, and record an immutable audit log.
             </p>
 
-            <div className="p-3 bg-[#F7F4F0] rounded-xl text-xs space-y-1 mb-5">
-              <div>Route: <strong>{approvingBooking.startLocation} → {approvingBooking.destination}</strong></div>
-              <div>Customer: <strong>{approvingBooking.customerName || "Customer"}</strong></div>
-              <div>Fare: <strong>₹{approvingBooking.totalFare || approvingBooking.fare}</strong></div>
-            </div>
+            {/* Calculations preview in modal */}
+            {(() => {
+              const est = calculateRefundPolicyEstimate(approvingBooking);
+              return est ? (
+                <div className="p-3.5 bg-slate-50 dark:bg-slate-900/60 rounded-xl text-xs space-y-2 mb-5 border border-slate-200 dark:border-slate-800">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Total Booking Fare:</span>
+                    <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{formatINR(est.totalFare)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Amount Paid (Advance):</span>
+                    <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{formatINR(est.collectedAmount)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Applicable Policy Bracket:</span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">{est.bracketTitle}</span>
+                  </div>
+                  <div className="flex justify-between text-rose-600">
+                    <span>Cancellation Deduction ({est.deductionRule}):</span>
+                    <span className="font-mono font-bold">- {formatINR(est.deductionAmount)}</span>
+                  </div>
+                  <div className="flex justify-between text-emerald-600 font-bold pt-2 border-t border-slate-200 dark:border-slate-700 text-sm">
+                    <span>Calculated Refund to Customer:</span>
+                    <span className="font-mono text-base font-extrabold">{formatINR(est.eligibleRefund)}</span>
+                  </div>
+                </div>
+              ) : null;
+            })()}
 
             <div className="flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => setApprovingBooking(null)}
-                className="px-3.5 py-2 text-xs font-semibold text-[#808080] hover:text-[#2C2C2C]"
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmApprove}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs"
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
               >
-                Confirm Approval
+                {(() => {
+                  const est = calculateRefundPolicyEstimate(approvingBooking);
+                  return est ? `Confirm Approval & Execute Refund (${formatINR(est.eligibleRefund)})` : "Confirm Approval & Execute Refund";
+                })()}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* REJECT MODAL */}
+      {/* REJECT MODAL WITH MANDATORY REMARKS */}
       {rejectingBooking && (
-        <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="relative w-full max-w-md bg-white rounded-2xl p-6 shadow-xl border border-[#E0E0E0]">
-            <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center mb-3">
+        <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+          <div className="relative w-full max-w-md bg-white dark:bg-[#0F172A] rounded-2xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100">
+            <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 flex items-center justify-center mb-3">
               <XCircle className="w-5 h-5" />
             </div>
-            <h3 className="font-bold text-base text-[#2C2C2C] font-display">
-              Reject Cancellation for #{rejectingBooking.bookingId || rejectingBooking.id}
+
+            <h3 className="font-bold text-base text-slate-900 dark:text-white font-display">
+              Reject Cancellation Request
             </h3>
-            <p className="text-xs text-[#808080] mt-1 mb-4 leading-relaxed">
-              Rejecting restores this booking to <strong>confirmed</strong> status. Please provide administrative remarks explaining why cancellation cannot be honored.
+
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4 leading-relaxed">
+              Booking <strong>#{rejectingBooking.bookingId || rejectingBooking.id}</strong> will be restored to confirmed status. Administrative remarks are mandatory for audit logging.
             </p>
 
-            <div className="space-y-1.5 mb-5">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-[#808080] block">
-                Admin Remarks (Mandatory)
+            {remarksError && (
+              <p className="text-xs text-rose-600 font-semibold mb-2">{remarksError}</p>
+            )}
+
+            <div className="mb-4">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                Administrative Remarks * (min 5 chars)
               </label>
               <textarea
+                rows={3}
+                required
                 value={adminRemarks}
                 onChange={(e) => {
                   setAdminRemarks(e.target.value);
-                  if (remarksError) setRemarksError("");
+                  setRemarksError("");
                 }}
-                rows={3}
-                placeholder="e.g. Trip starts in 2 hours; non-refundable as per policy."
-                className="w-full p-2.5 rounded-lg border border-[#E0E0E0] bg-[#F7F4F0] text-xs text-[#2C2C2C] focus:outline-none focus:border-[#E87B2C]"
+                placeholder="e.g. Trip is scheduled to depart within 1 hour; driver is already dispatched to pickup location."
+                className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#E87B2C]"
               />
-              {remarksError && (
-                <p className="text-[11px] font-semibold text-rose-600">{remarksError}</p>
-              )}
             </div>
 
             <div className="flex items-center justify-end gap-2.5">
@@ -322,14 +685,14 @@ export default function CancellationsTab({ pendingCancellations = [], onRefresh 
                   setAdminRemarks("");
                   setRemarksError("");
                 }}
-                className="px-3.5 py-2 text-xs font-semibold text-[#808080] hover:text-[#2C2C2C]"
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
-                Go Back
+                Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmReject}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold shadow-xs"
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
               >
                 Confirm Rejection
               </button>
@@ -340,4 +703,3 @@ export default function CancellationsTab({ pendingCancellations = [], onRefresh 
     </div>
   );
 }
-

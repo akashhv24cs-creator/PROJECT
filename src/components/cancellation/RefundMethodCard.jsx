@@ -1,9 +1,11 @@
-export default function RefundMethodCard({ booking, payments = [] }) {
+import { resolveBookingFinancials } from "../../utils/bookingFinancials";
+
+export default function RefundMethodCard({ booking, payments = [], paymentsError = null }) {
   if (!booking) return null;
 
-  const latestPayment = payments[0] || null;
-  const paymentMethod = latestPayment?.method || "Original Payment Source (Razorpay Online)";
-  const refCode = latestPayment?.id || booking.razorpayPaymentId || booking.razorpayOrderId || booking.paymentSessionId || booking.orderId || `RZP-${(booking.bookingId || booking.id || "123456").slice(-8).toUpperCase()}`;
+  const financials = resolveBookingFinancials(booking, payments, paymentsError);
+  const paymentMethod = financials.paymentMethod || "Unavailable";
+  const refCode = financials.paymentRef || "Unavailable (Restricted)";
 
   return (
     <div className="rounded-3xl border border-[#E2E8F0] dark:border-[#1E2E42] bg-white dark:bg-[#0E1A29] p-5 sm:p-6 shadow-sm space-y-3">

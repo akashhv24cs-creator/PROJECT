@@ -10,6 +10,11 @@ import {
   webcancelbooking,
 } from "../services/booking.service";
 import { subscribeToBookingPayments } from "../services/payment.service";
+import {
+  resolveBookingCancellation,
+  resolveBookingFinancials,
+  formatINR,
+} from "../utils/bookingFinancials";
 
 // Modular Booking Detail Components
 import TripSummaryCard from "../components/bookingDetail/TripSummaryCard";
@@ -70,6 +75,7 @@ export default function BookingDetailPage() {
 
   const [payments, setPayments] = useState([]);
   const [paymentsLoading, setPaymentsLoading] = useState(true);
+  const [paymentsError, setPaymentsError] = useState(null);
 
   // State: Modals & Actions
   const [ticketModalOpen, setTicketModalOpen] = useState(false);
@@ -121,15 +127,18 @@ export default function BookingDetailPage() {
     );
 
     // 2. Subscribe to Payments Sub-collection
+    setPaymentsError(null);
     const unsubscribePayments = subscribeToBookingPayments(
       currentUser.uid,
       activeBookingId,
       (updatedPayments) => {
         setPayments(updatedPayments || []);
+        setPaymentsError(null);
         setPaymentsLoading(false);
       },
       (err) => {
         console.warn("BookingDetailPage payments error:", err);
+        setPaymentsError(err?.code || err?.message || "permission-denied");
         setPaymentsLoading(false);
       }
     );
@@ -455,7 +464,7 @@ export default function BookingDetailPage() {
                     </div>
 
                     <span className="px-3 py-1 rounded-full text-xs font-extrabold uppercase bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 self-start sm:self-auto">
-                      Refund Status: {(booking.refundStatus || "Processing").toUpperCase()}
+                      Refund Status: {resolveBookingFinancials(booking, payments, paymentsError).refund?.statusLabel || "PROCESSING"}
                     </span>
                   </div>
 
@@ -463,21 +472,27 @@ export default function BookingDetailPage() {
                     <div className="p-3 rounded-2xl bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] space-y-0.5">
                       <span className="text-[10px] font-bold uppercase text-slate-400 block">Reason</span>
                       <p className="font-semibold text-charcoal dark:text-white truncate">
-                        {booking.cancellationReason || booking.deductionReason || "Change in travel plans"}
+                        {resolveBookingCancellation(booking).reason}
                       </p>
                     </div>
 
                     <div className="p-3 rounded-2xl bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] space-y-0.5">
                       <span className="text-[10px] font-bold uppercase text-slate-400 block">Deduction Applied</span>
                       <p className="font-mono font-bold text-rose-600 dark:text-rose-400">
-                        {booking.deductionAmount !== undefined ? `₹${booking.deductionAmount.toLocaleString("en-IN")}` : "₹0"}
+                        {(() => {
+                          const ded = resolveBookingFinancials(booking, payments, paymentsError).refund?.deductionAmount;
+                          return ded === null || ded === undefined ? "Unavailable" : formatINR(ded);
+                        })()}
                       </p>
                     </div>
 
                     <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 space-y-0.5">
                       <span className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300 block">Net Refund Amount</span>
                       <p className="font-mono font-extrabold text-emerald-600 dark:text-emerald-400">
-                        ₹{(booking.refundAmount || 0).toLocaleString("en-IN")}
+                        {(() => {
+                          const amt = resolveBookingFinancials(booking, payments, paymentsError).refund?.amount;
+                          return amt === null || amt === undefined ? "Unavailable" : formatINR(amt);
+                        })()}
                       </p>
                     </div>
                   </div>
@@ -514,6 +529,7 @@ export default function BookingDetailPage() {
                 booking={booking}
                 payments={payments}
                 paymentsLoading={paymentsLoading}
+                paymentsError={paymentsError}
               />
 
               {/* 6. Travel Policies & Guidelines */}

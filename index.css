@@ -4,6 +4,7 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     /* 🎨 Zenera Centralized Color Tokens */
     --zenera-orange: #FF6A00;
     --zenera-navy: #0F172A;
@@ -48,6 +49,7 @@
   }
 
   .dark {
+    color-scheme: dark;
     /* 🎨 Zenera Dark Mode Tokens */
     --zenera-orange: #FF6A00;
     --zenera-navy: #0F172A;

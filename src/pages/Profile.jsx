@@ -13,8 +13,6 @@ import ProfileTabsNav from "../components/profile/ProfileTabsNav";
 import PersonalInfoTab from "../components/profile/PersonalInfoTab";
 import SecurityTab from "../components/profile/SecurityTab";
 import PreferencesTab from "../components/profile/PreferencesTab";
-import PaymentMethodsTab from "../components/profile/PaymentMethodsTab";
-import AddressBookTab from "../components/profile/AddressBookTab";
 import AccountSummarySidebar from "../components/profile/AccountSummarySidebar";
 import ProfileSkeleton from "../components/profile/ProfileSkeleton";
 
@@ -250,14 +248,6 @@ export default function ProfilePage() {
 
                 {activeTab === "preferences" && (
                   <PreferencesTab onAlert={handleAlert} />
-                )}
-
-                {activeTab === "payment" && (
-                  <PaymentMethodsTab />
-                )}
-
-                {activeTab === "addresses" && (
-                  <AddressBookTab />
                 )}
 
               </div>

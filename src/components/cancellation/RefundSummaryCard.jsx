@@ -1,49 +1,24 @@
+import { resolveBookingFinancials, formatINR } from "../../utils/bookingFinancials";
+
 export default function RefundSummaryCard({
   booking,
   payments = [],
+  paymentsError = null,
 }) {
   if (!booking) return null;
 
-  const totalTripFare = booking.totalAmount || booking.estimatedFare || booking.totalFare || 0;
-  const policy = booking.cancellationPolicy || {};
+  const financials = resolveBookingFinancials(booking, payments, paymentsError);
+  const totalPaid = financials.amountPaid;
+  const refundAmount = financials.refund?.amount ?? null;
+  const cancellationCharges = financials.refund?.deductionAmount ?? null;
+  const statusBadgeLabel = financials.refund?.statusLabel || "PROCESSING";
 
-  const totalPaid =
-    policy.amountPaid !== undefined
-      ? policy.amountPaid
-      : payments.reduce((acc, p) => {
-          const status = (p.status || "").toLowerCase();
-          if (status !== "failed" && typeof p.amount === "number") {
-            return acc + p.amount;
-          }
-          return acc;
-        }, booking.amountPaid || booking.advanceAmount || 0);
-
-  const cancellationCharges =
-    policy.deductionAmount !== undefined
-      ? policy.deductionAmount
-      : typeof booking.deductionAmount === "number"
-      ? booking.deductionAmount
-      : Math.max(0, totalPaid - (booking.refundAmount || 0));
-
-  const refundAmount =
-    typeof booking.refundAmount === "number"
-      ? booking.refundAmount
-      : policy.refundableAmount !== undefined
-      ? policy.refundableAmount
-      : Math.max(0, totalPaid - cancellationCharges);
-
-  const rawRefundStatus = (booking.refundStatus || "processing").toLowerCase();
-  let statusBadgeLabel = "PROCESSING";
   let statusBadgeClass = "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20";
-
-  if (rawRefundStatus === "completed" || rawRefundStatus === "refunded") {
-    statusBadgeLabel = "COMPLETED";
+  if (statusBadgeLabel === "COMPLETED") {
     statusBadgeClass = "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
-  } else if (rawRefundStatus === "not_applicable") {
-    statusBadgeLabel = "NOT APPLICABLE";
+  } else if (statusBadgeLabel === "NOT APPLICABLE") {
     statusBadgeClass = "bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20";
-  } else if (rawRefundStatus.includes("review") || rawRefundStatus.includes("manual")) {
-    statusBadgeLabel = "IN REVIEW";
+  } else if (statusBadgeLabel === "IN REVIEW") {
     statusBadgeClass = "bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20";
   }
 
@@ -71,12 +46,14 @@ export default function RefundSummaryCard({
           Net Refundable Amount
         </span>
         <p className="font-mono font-extrabold text-3xl sm:text-4xl text-emerald-600 dark:text-emerald-400">
-          ₹{refundAmount.toLocaleString("en-IN")}
+          {refundAmount !== null ? formatINR(refundAmount) : "Unavailable"}
         </p>
         <span className="text-[11px] text-slate-400 block">
-          {refundAmount > 0
-            ? "Reversed to your source payment method"
-            : "No refund due under applicable deduction bracket"}
+          {refundAmount === null
+            ? "Refund calculation pending payment verification"
+            : refundAmount > 0
+              ? "Reversed to your source payment method"
+              : "No refund due under applicable deduction bracket"}
         </span>
       </div>
 
@@ -85,14 +62,18 @@ export default function RefundSummaryCard({
         <div className="flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42]">
           <span>Total Collected Online</span>
           <span className="font-mono font-bold text-charcoal dark:text-white">
-            ₹{totalPaid.toLocaleString("en-IN")}
+            {financials.paymentUnavailable ? "Unavailable" : formatINR(totalPaid)}
           </span>
         </div>
 
         <div className="flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42]">
           <span>Cancellation Deduction</span>
           <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
-            {cancellationCharges > 0 ? `- ₹${cancellationCharges.toLocaleString("en-IN")}` : "₹0 (Zero Fee)"}
+            {cancellationCharges === null
+              ? "Unavailable"
+              : cancellationCharges > 0
+                ? `- ${formatINR(cancellationCharges)}`
+                : "₹0 (Zero Fee)"}
           </span>
         </div>
       </div>

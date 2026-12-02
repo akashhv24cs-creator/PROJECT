@@ -30,10 +30,7 @@ const ctaFade = {
 
 export default function HomeCTA() {
   const scrollToBooking = () => {
-    const el = document.getElementById("book-trip");
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth" });
-    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (

@@ -23,7 +23,8 @@ export const LINKS = {
   whatsapp: "https://wa.me/919353739983",
   phone: "tel:9353739983",
   supportNumber: "9353739983",
-  playStore: "https://play.google.com/store",
+  playStore: "https://play.google.com/store/apps/details?id=com.zenera.trips",
+  PLAYSTORE: "https://play.google.com/store/apps/details?id=com.zenera.trips",
   appStore: null,
 };
 

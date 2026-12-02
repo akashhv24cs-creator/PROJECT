@@ -12,6 +12,7 @@ import {
   NON_CANCELLABLE_STATUSES,
 } from "./bookingUtils";
 import { calculateCancellationEstimate } from "../../utils/cancellationPolicy";
+import { resolveBookingFinancials, formatINR } from "../../utils/bookingFinancials";
 import { subscribeToBookingPayments } from "../../services/payment.service";
 import { useAuth } from "../../hooks/useAuth";
 import { LINKS } from "../../../index.js";
@@ -26,6 +27,7 @@ export default function BookingDetailsDrawer({
   const { currentUser } = useAuth();
   const [payments, setPayments] = useState([]);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
+  const [paymentsError, setPaymentsError] = useState(null);
 
   // Close on ESC key
   useEffect(() => {
@@ -50,6 +52,7 @@ export default function BookingDetailsDrawer({
     }
 
     setPaymentsLoading(true);
+    setPaymentsError(null);
     const targetBookingId = booking.bookingId || booking.id;
 
     const unsubscribe = subscribeToBookingPayments(
@@ -57,10 +60,12 @@ export default function BookingDetailsDrawer({
       targetBookingId,
       (livePayments) => {
         setPayments(livePayments);
+        setPaymentsError(null);
         setPaymentsLoading(false);
       },
       (err) => {
         console.error("BookingDetailsDrawer payments error:", err);
+        setPaymentsError(err?.code || err?.message || "permission-denied");
         setPaymentsLoading(false);
       }
     );
@@ -82,19 +87,18 @@ export default function BookingDetailsDrawer({
     (Array.isArray(booking.majorDestinations) && booking.majorDestinations[0]) ||
     "Outstation Trip";
 
-  const totalAmount = resolveBookingTotalFare(booking);
-  const totalAmountPaid = payments.reduce((acc, p) => {
-    const status = (p.status || "").toLowerCase();
-    if (status !== "failed" && typeof p.amount === "number") {
-      return acc + p.amount;
-    }
-    return acc;
-  }, 0);
-
-  const balanceDue =
-    typeof totalAmount === "number" && totalAmount > 0
-      ? Math.max(0, totalAmount - totalAmountPaid)
-      : null;
+  const financials = resolveBookingFinancials(booking, payments, paymentsError);
+  const totalAmount = financials.totalFare;
+  const totalAmountPaid = financials.amountPaid;
+  const balanceDue = financials.balanceDue;
+  const refundInfo = financials.refund
+    ? {
+        status: financials.refund.statusLabel,
+        amount: financials.refund.amount,
+        date: financials.refund.date,
+        reason: financials.refund.reason,
+      }
+    : null;
 
   const isCancelled = booking.status?.toLowerCase() === "cancelled";
   const isCancellationRequested =
@@ -105,29 +109,6 @@ export default function BookingDetailsDrawer({
   const canCancel = booking && estimate.isCancellable && !isCancellationRequested && !isCancelled;
 
   const bookingCode = booking.bookingId || booking.id;
-
-  // Refund info
-  const refundInfo = (() => {
-    for (const pmt of payments) {
-      if (pmt.refundStatus || typeof pmt.refundAmount === "number" || pmt.refundedAt) {
-        return {
-          status: pmt.refundStatus || "Processing",
-          amount: pmt.refundAmount || 0,
-          date: pmt.refundedAt || pmt.refundInitiatedAt,
-          reason: pmt.deductionReason,
-        };
-      }
-    }
-    if (booking.refundStatus || typeof booking.refundAmount === "number") {
-      return {
-        status: booking.refundStatus || "Processing",
-        amount: booking.refundAmount || 0,
-        date: booking.refundedAt || booking.cancelledAt,
-        reason: booking.deductionReason,
-      };
-    }
-    return null;
-  })();
 
   return (
     <AnimatePresence>
@@ -406,24 +387,32 @@ export default function BookingDetailsDrawer({
 
                 <div className="space-y-2 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-500 dark:text-slate-400">Estimated Total Fare</span>
+                    <span className="text-slate-500 dark:text-slate-400">Total Package Fare</span>
                     <span className="font-extrabold text-charcoal dark:text-white font-mono">
-                      ₹{totalAmount.toLocaleString("en-IN")}
+                      {formatINR(totalAmount)}
                     </span>
                   </div>
 
-                  {totalAmountPaid > 0 && (
-                    <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+                  {financials.paymentUnavailable ? (
+                    <div className="flex items-center justify-between text-amber-600 dark:text-amber-400 font-semibold">
                       <span>Advance Amount Paid</span>
-                      <span className="font-mono font-bold">-₹{totalAmountPaid.toLocaleString("en-IN")}</span>
+                      <span className="text-[11px]">Unavailable (Restricted)</span>
                     </div>
+                  ) : (
+                    typeof totalAmountPaid === "number" &&
+                    totalAmountPaid > 0 && (
+                      <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+                        <span>Advance Amount Paid</span>
+                        <span className="font-mono font-bold">-{formatINR(totalAmountPaid)}</span>
+                      </div>
+                    )
                   )}
 
-                  {balanceDue !== null && !isCancelled && (
+                  {!isCancelled && (
                     <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#1E2E42] flex items-center justify-between font-extrabold">
                       <span className="text-orange">Balance Due to Driver at Trip End</span>
                       <span className="text-base text-orange font-mono">
-                        ₹{balanceDue.toLocaleString("en-IN")}
+                        {balanceDue !== null ? formatINR(balanceDue) : "Unavailable"}
                       </span>
                     </div>
                   )}

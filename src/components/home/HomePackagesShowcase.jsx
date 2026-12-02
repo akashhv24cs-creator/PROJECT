@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { TOUR_PACKAGES } from "../../data/packages.js";
+import { usePackages } from "../../services/package.service.js";
 
 const packageImages = {
   "coorg-escape": "/destinations/coorg.jpg",
@@ -40,8 +40,9 @@ const cardVariants = {
 };
 
 export default function HomePackagesShowcase() {
+  const { packages } = usePackages();
   // Showcase top 4 featured tour packages on the homepage
-  const featuredPackages = TOUR_PACKAGES.slice(0, 4);
+  const featuredPackages = (packages || []).slice(0, 4);
 
   return (
     <section

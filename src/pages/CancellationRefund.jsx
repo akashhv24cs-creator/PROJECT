@@ -64,6 +64,7 @@ export default function CancellationRefundPage() {
 
   const [booking, setBooking] = useState(location.state?.booking || null);
   const [payments, setPayments] = useState([]);
+  const [paymentsError, setPaymentsError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [actionAlert, setActionAlert] = useState(null);
@@ -96,14 +97,17 @@ export default function CancellationRefundPage() {
       }
     );
 
+    setPaymentsError(null);
     const unsubscribePayments = subscribeToBookingPayments(
       currentUser.uid,
       activeBookingId,
       (fetchedPayments) => {
         setPayments(fetchedPayments || []);
+        setPaymentsError(null);
       },
       (err) => {
         console.warn("CancellationRefundPage payments notice:", err);
+        setPaymentsError(err?.code || err?.message || "permission-denied");
       }
     );
 
@@ -256,6 +260,7 @@ export default function CancellationRefundPage() {
                 <CancellationChargeBreakdown
                   booking={booking}
                   payments={payments}
+                  paymentsError={paymentsError}
                 />
 
                 {/* What Happens Next? */}
@@ -270,12 +275,14 @@ export default function CancellationRefundPage() {
                 <RefundSummaryCard
                   booking={booking}
                   payments={payments}
+                  paymentsError={paymentsError}
                 />
 
                 {/* Original Refund Method */}
                 <RefundMethodCard
                   booking={booking}
                   payments={payments}
+                  paymentsError={paymentsError}
                 />
 
                 {/* Estimated Refund Time */}

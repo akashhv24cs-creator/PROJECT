@@ -5,6 +5,7 @@ import {
   observeAuthState,
   signOutUser,
   getUserProfile,
+  ensureUserProfile,
   updateUserProfileName,
   updateUserProfileData,
   initRecaptcha,
@@ -79,7 +80,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsubscribe = observeAuthState(async (user) => {
       setCurrentUser(user);
       if (user) {
-        await fetchProfile(user.uid);
+        setProfileLoading(true);
+        try {
+          const ensured = await ensureUserProfile(user);
+          if (ensured.profile) {
+            setUserProfile(ensured.profile);
+            setProfileNotFound(false);
+            setProfileError(null);
+          } else {
+            await fetchProfile(user.uid);
+          }
+        } finally {
+          setProfileLoading(false);
+        }
       } else {
         setUserProfile(null);
         setProfileNotFound(false);

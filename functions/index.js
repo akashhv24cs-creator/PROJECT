@@ -11,32 +11,58 @@ const {
   generateConciergeResponse,
 } = require("./zenai_logic");
 
-// Robust .env loader executed immediately on module initialization
+// Robust .env / .secret.local loader executed ONLY under Firebase Emulator or test suites
 function loadEnvFallback() {
-  try {
-    const envPath = path.join(__dirname, ".env");
-    if (fs.existsSync(envPath)) {
-      const content = fs.readFileSync(envPath, "utf8");
-      content.split("\n").forEach((line) => {
-        const trimmed = line.trim();
-        if (trimmed && !trimmed.startsWith("#")) {
-          const eqIdx = trimmed.indexOf("=");
-          if (eqIdx !== -1) {
-            const key = trimmed.slice(0, eqIdx).trim();
-            const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, "");
-            if (key) {
-              process.env[key] = val;
+  const isEmulator =
+    process.env.FUNCTIONS_EMULATOR === "true" ||
+    Boolean(process.env.FIREBASE_EMULATOR_HUB) ||
+    process.env.NODE_ENV === "test";
+
+  if (!isEmulator) {
+    return; // Do NOT read fallback env files in production; rely authoritatively on Secret Manager / injected environment
+  }
+
+  const candidateFiles = [
+    path.join(__dirname, ".secret.local"),
+    path.join(__dirname, ".env"),
+  ];
+
+  for (const filePath of candidateFiles) {
+    try {
+      if (fs.existsSync(filePath)) {
+        const content = fs.readFileSync(filePath, "utf8");
+        content.split("\n").forEach((line) => {
+          const trimmed = line.trim();
+          if (trimmed && !trimmed.startsWith("#")) {
+            const eqIdx = trimmed.indexOf("=");
+            if (eqIdx !== -1) {
+              const key = trimmed.slice(0, eqIdx).trim();
+              const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, "");
+              if (key && val && !process.env[key]) {
+                process.env[key] = val;
+              }
             }
           }
-        }
-      });
-    }
-  } catch (_) {}
+        });
+      }
+    } catch (_) {}
+  }
 }
 loadEnvFallback();
 
+// Authoritative Payments & Fare Engine Library (Requirement 4)
+const {
+  computeBackendTripFare,
+  verifyPaymentAuthoritative,
+} = require("./lib/payments");
+
 // Gen 2 HTTPS APIs for payment and webhook functions
 const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
+const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { defineSecret } = require("firebase-functions/params");
+
+// Authoritative Secret Manager credentials
+const securityAlertWebhookUrl = defineSecret("SECURITY_ALERT_WEBHOOK_URL");
 
 // Gen 1 functions import preserved for existing shared functions
 const functions = require("firebase-functions/v1");
@@ -1067,199 +1093,6 @@ function calculateTripDays(startRaw, endRaw) {
   return Math.max(1, days);
 }
 
-async function computeBackendTripFare(params = {}) {
-  const rules = await getBackendPricingRules();
-  const vehicle = resolveBackendPricingRule(rules, params.vehicleId || params.vehicleType || params.vehicleName);
-
-  const pricePerKm = Number(vehicle?.pricePerKm) || 17;
-  const dailyAllowanceRate = Number(vehicle?.dailyAllowance) || 500;
-  const minKmPerDay = Number(vehicle?.minKmPerDay) || 300;
-
-  // 1. Authoritative Trip Duration in Calendar Days (min 1 day)
-  const startRaw = params.requestedStartDate || params.startDate;
-  const endRaw = params.requestedEndDate || params.endDate;
-  const tripDays = calculateTripDays(startRaw, endRaw);
-
-  // 2. Minimum km package included based on days
-  const packageKmIncluded = minKmPerDay * tripDays;
-
-  // 3. Authoritative Route Itinerary & Road Legs
-  let routeDistanceKm = 0;
-  let legs = [];
-  let orderedItinerary = [];
-
-  const hasExplicitItinerary = Array.isArray(params.orderedItinerary) && params.orderedItinerary.length > 0;
-  const hasRouteContext = Boolean(
-    params.destination ||
-    params.destinations ||
-    params.primaryDestinations ||
-    params.majorDestinations ||
-    params.stops ||
-    params.userStops ||
-    params.secondaryStops ||
-    params.detailedDestinations
-  );
-
-  if (hasExplicitItinerary || hasRouteContext) {
-    const rawItinerary = buildOrderedItinerary({
-      origin: params.origin || params.pickupLocation || params.startLocation || "Bangalore, Karnataka",
-      destination: params.destination,
-      destinations: params.destinations || params.primaryDestinations || params.majorDestinations,
-      secondaryStops: params.secondaryStops || params.stops || params.userStops || params.detailedDestinations,
-      orderedItinerary: params.orderedItinerary,
-      tripType: params.tripType || "round-trip",
-    });
-    const legRes = calculateRouteLegs(rawItinerary);
-    legs = legRes.legs;
-    routeDistanceKm = legRes.totalDistanceKm;
-    orderedItinerary = legRes.orderedItinerary;
-  } else if (typeof params.routeDistanceKm === "number" && params.routeDistanceKm > 0) {
-    routeDistanceKm = Math.round(params.routeDistanceKm);
-  } else {
-    const destOneWayKm = Number(params.destinationDistanceKm || params.distanceKm) || 145;
-    const extraStopsKm = Number(params.stopsDistanceKm) || 0;
-    routeDistanceKm = Math.round(destOneWayKm * 2 + extraStopsKm);
-  }
-
-  // Ensure orderedItinerary always contains valid numeric distances for all items
-  if (!orderedItinerary || orderedItinerary.length === 0) {
-    const defaultOrigin = params.origin || params.pickupLocation || params.startLocation || "Bangalore, Karnataka";
-    const defaultDest = params.destination || (Array.isArray(params.destinations) && params.destinations[0]) || "Mysore";
-    const rawItinerary = buildOrderedItinerary({
-      origin: defaultOrigin,
-      destination: defaultDest,
-      tripType: params.tripType || "round-trip",
-    });
-    const legRes = calculateRouteLegs(rawItinerary);
-    legs = legRes.legs;
-    if (!routeDistanceKm || routeDistanceKm === 0) {
-      routeDistanceKm = legRes.totalDistanceKm;
-    }
-    orderedItinerary = legRes.orderedItinerary;
-  } else {
-    const legRes = calculateRouteLegs(orderedItinerary);
-    legs = legRes.legs;
-    if (!routeDistanceKm || routeDistanceKm === 0) {
-      routeDistanceKm = legRes.totalDistanceKm;
-    }
-    orderedItinerary = legRes.orderedItinerary;
-  }
-
-  // If explicit routeDistanceKm was sent and is positive, respect it
-  if (typeof params.routeDistanceKm === "number" && params.routeDistanceKm > 0) {
-    routeDistanceKm = Math.round(params.routeDistanceKm);
-  }
-
-  // 4. Billable Km is higher of actual route distance or daily minimum package
-  const billableDistanceKm = Math.max(routeDistanceKm, packageKmIncluded);
-
-  // 5. Base Vehicle Fare = billable distance * pricePerKm
-  const baseVehicleFare = Math.round(billableDistanceKm * pricePerKm);
-
-  // 6. Driver Daily Allowance (dailyAllowance * tripDays)
-  const driverAllowance = Math.round(dailyAllowanceRate * tripDays);
-
-  // 7. Platform & Reservation Fee
-  const platformFee = 95;
-
-  // 8. Taxable Subtotal
-  const taxableAmount = baseVehicleFare + driverAllowance + platformFee;
-  const subtotal = taxableAmount;
-
-  // 9. Govt GST (5% Tour Operator GST)
-  const gstRate = 0.05;
-  const gst = Math.round(taxableAmount * gstRate);
-
-  // 10. Total Estimated Fare
-  const totalEstimate = taxableAmount + gst;
-
-  // 11. Advance Payment & Balance Due
-  const advancePercent = Number(params.advancePercent) || 25;
-  const advanceAmount = Math.round((totalEstimate * advancePercent) / 100);
-  const balanceDue = Math.max(0, totalEstimate - advanceAmount);
-
-  // 12. Mathematical Invariant Checks (Requirement 28)
-  const expectedTotal = baseVehicleFare + driverAllowance + platformFee + gst;
-  if (Math.abs(expectedTotal - totalEstimate) > 0.01) {
-    throw new Error(`Mathematical inconsistency in fare engine: expected ₹${expectedTotal}, got ₹${totalEstimate}`);
-  }
-  if (Math.abs((advanceAmount + balanceDue) - totalEstimate) > 1.0) {
-    throw new Error(`Advance + balance mismatch: advance ₹${advanceAmount} + balance ₹${balanceDue} != total ₹${totalEstimate}`);
-  }
-
-  // Structured Diagnostic Logs for Audit (Requirement 27)
-  const legsLog = legs.map((l, idx) => `  leg${idx + 1}: ${l.from} → ${l.to} (${l.distanceKm} km)`).join("\n");
-  console.log([
-    "=== ZENERA FARE AUDIT ===",
-    `origin: ${params.origin || params.pickupLocation || params.startLocation || "Bangalore"}`,
-    `destinations: ${JSON.stringify(params.majorDestinations || params.destinations || params.destination || "Mysore")}`,
-    `secondaryStops: ${JSON.stringify(params.detailedDestinations || params.secondaryStops || params.stops || [])}`,
-    `orderedItinerary: ${JSON.stringify(orderedItinerary.map((p) => p.name))}`,
-    "routeLegs:",
-    legsLog || "  (direct calculation)",
-    `tripDays: ${tripDays}`,
-    `actualDistanceKm: ${routeDistanceKm}`,
-    `minKmPerDay: ${minKmPerDay}`,
-    `minimumBillableKm: ${packageKmIncluded}`,
-    `billableDistanceKm: ${billableDistanceKm}`,
-    `vehicleType: ${vehicle?.vehicleType || "Sedan"}`,
-    `pricePerKm: ₹${pricePerKm}`,
-    `baseVehicleFare: ₹${baseVehicleFare}`,
-    `dailyAllowance: ₹${dailyAllowanceRate}`,
-    `driverAllowance: ₹${driverAllowance}`,
-    `platformFee: ₹${platformFee}`,
-    `gstRate: ${gstRate}`,
-    `gstAmount: ₹${gst}`,
-    `totalFare: ₹${totalEstimate}`,
-    `advancePercent: ${advancePercent}%`,
-    `advanceAmount: ₹${advanceAmount}`,
-    `remainingBalance: ₹${balanceDue}`,
-    `advancePaymentAmount: ₹${advanceAmount}`,
-    `distanceSource: ${hasExplicitItinerary || hasRouteContext ? "authoritative-route-corridor" : "fallback-direct"}`,
-    `pricingSource: ${vehicle ? "firestore-pricing-rules" : "default-fallback"}`,
-    `fareSource: authoritative-backend-engine`,
-    "==========================",
-  ].join("\n"));
-
-  return {
-    vehicleId: vehicle?.id || "sedan",
-    vehicleName: vehicle?.vehicleType || "Sedan",
-    vehicleType: vehicle?.vehicleType || "Sedan",
-    vehicleRatePerKm: pricePerKm,
-    pricePerKm: pricePerKm,
-    dailyAllowance: dailyAllowanceRate,
-    baseRatePerDay: minKmPerDay * pricePerKm,
-    minKmPerDay,
-    tripDays,
-    actualDistanceKm: routeDistanceKm,
-    routeDistanceKm,
-    minimumDistanceKm: packageKmIncluded,
-    minimumBillableKm: packageKmIncluded,
-    kmIncluded: packageKmIncluded,
-    billableDistanceKm,
-    baseFare: baseVehicleFare,
-    baseVehicleFare,
-    driverAllowance,
-    totalAllowance: driverAllowance,
-    platformFee,
-    taxableAmount,
-    subtotal,
-    gstRate,
-    gstAmount: gst,
-    gst,
-    totalEstimate,
-    totalFare: totalEstimate,
-    advancePercent,
-    advanceAmount,
-    balanceDue,
-    remainingBalance: balanceDue,
-    legs,
-    routeLegs: legs,
-    orderedItinerary,
-  };
-}
-
-
 
 
 // ============================================================
@@ -1298,6 +1131,9 @@ async function createServerNotification(userId, { bookingId, title, message, typ
 exports.createRazorpayOrder = onCall(
   {
     region: "us-central1",
+    cors: true,
+    invoker: "public",
+    secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"],
   },
   async (request) => {
     try {
@@ -1338,6 +1174,10 @@ exports.createRazorpayOrder = onCall(
       const bookingData = bookingSnap.data() || {};
       if (bookingData.userId && bookingData.userId !== userId) {
         throw new HttpsError("permission-denied", "Unauthorized: you do not have permission to pay for this booking");
+      }
+
+      if (bookingData.status === "cancelled" || bookingData.status === "refunded") {
+        throw new HttpsError("failed-precondition", "Booking has been cancelled and cannot accept new payments");
       }
 
       // Authoritative Price Verification (Zero-Trust Anti-Tampering Protection)
@@ -1434,15 +1274,18 @@ exports.createRazorpayOrder = onCall(
       });
 
       // STEP 5: Save payment document to Firestore
-      await db.collection("payments").doc(String(bookingId)).set({
-        bookingId: bookingId,
+      await db.collection("payments").doc(cleanBookingId).set({
+        bookingId: cleanBookingId,
         userId: userId,
         razorpayOrderId: razorpayOrder.id,
-        amount: amount,
+        orderId: razorpayOrder.id,
+        amount: validatedAmount,
         amountInPaise: amountInPaise,
         currency: currency,
         status: "pending",
+        paymentStatus: "pending",
         paymentMethod: "razorpay",
+        paymentGateway: "razorpay",
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
@@ -1479,16 +1322,25 @@ exports.createRazorpayOrder = onCall(
 );
 
 /**
+ * Authoritative payment payload and signature validator.
+ * Validates authentication, parameter completeness, booking ownership,
+ * orderId matching, HMAC-SHA256 timing-safe signature, and gateway status/amount.
+ * Exported for unit-testing verification logic against mocked gateway responses.
+ */
+/**
  * VERIFY RAZORPAY PAYMENT (v2)
  * Called from frontend after payment completion
  */
 exports.verifyRazorpayPayment = onCall(
   {
     region: "us-central1",
+    cors: true,
+    invoker: "public",
+    secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"],
   },
   async (request) => {
     try {
-      // Verify authentication
+      // 1. Verify authentication
       if (!request.auth || !request.auth.uid) {
         throw new HttpsError("unauthenticated", "User must be authenticated");
       }
@@ -1496,101 +1348,221 @@ exports.verifyRazorpayPayment = onCall(
       const userId = request.auth.uid;
       const reqData = request.data || {};
 
-      // Get payment data
+      // 2. Validate input parameters
       const { bookingId, razorpayPaymentId, razorpayOrderId, razorpaySignature } = reqData;
 
-      if (!bookingId || !razorpayPaymentId || !razorpaySignature) {
-        throw new HttpsError("invalid-argument", "Missing payment verification data");
+      if (!bookingId || typeof bookingId !== "string" || !bookingId.trim()) {
+        throw new HttpsError("invalid-argument", "Missing or invalid bookingId.");
+      }
+      if (!razorpayPaymentId || typeof razorpayPaymentId !== "string" || !razorpayPaymentId.trim()) {
+        throw new HttpsError("invalid-argument", "Missing or invalid razorpayPaymentId.");
+      }
+      if (!razorpayOrderId || typeof razorpayOrderId !== "string" || !razorpayOrderId.trim()) {
+        throw new HttpsError("invalid-argument", "Missing or invalid razorpayOrderId. Orders must be created via createRazorpayOrder.");
+      }
+      if (!razorpaySignature || typeof razorpaySignature !== "string" || !razorpaySignature.trim()) {
+        throw new HttpsError("invalid-argument", "Missing or invalid razorpaySignature.");
       }
 
-      console.log("SAFE DIAGNOSTIC LOG — verifyRazorpayPayment Called:", {
-        bookingId: bookingId,
-        paymentId: razorpayPaymentId,
-      });
+      const cleanBookingId = String(bookingId).trim();
 
-      // Get secret for verification
-      const { keySecret } = getRazorpayConfig();
-
-      if (!keySecret) {
-        throw new HttpsError("failed-precondition", "Razorpay credentials not configured");
+      // 3. Cryptographic timing-safe HMAC-SHA256 signature verification (Fail Closed)
+      const { keyId, keySecret } = getRazorpayConfig();
+      if (!keyId || !keySecret) {
+        throw new HttpsError("failed-precondition", "Payment gateway credentials not configured on server.");
       }
 
-      // Create signature for verification
       const crypto = require("crypto");
       const shasum = crypto.createHmac("sha256", keySecret);
-      const data_to_hash = `${razorpayOrderId}|${razorpayPaymentId}`;
-      shasum.update(data_to_hash);
+      shasum.update(`${razorpayOrderId}|${razorpayPaymentId}`);
       const generated_signature = shasum.digest("hex");
 
-      // Verify signature
-      if (generated_signature !== razorpaySignature) {
-        console.error("SAFE DIAGNOSTIC LOG — Signature Verification Failed:", {
-          expected: generated_signature,
-          received: razorpaySignature,
-        });
+      const isSigValid =
+        generated_signature.length === razorpaySignature.length &&
+        crypto.timingSafeEqual(Buffer.from(generated_signature), Buffer.from(razorpaySignature));
+
+      if (!isSigValid) {
+        console.error("SAFE DIAGNOSTIC LOG — Signature Verification Failed for bookingId:", cleanBookingId);
         throw new HttpsError("invalid-argument", "Invalid payment signature");
       }
 
-      console.log("SAFE DIAGNOSTIC LOG — Signature Verified:", {
-        bookingId: bookingId,
-        paymentId: razorpayPaymentId,
-      });
+      // 4. Authoritative verification cross-check directly via Razorpay Payments API (Unconditional)
+      let paymentDetail = null;
+      try {
+        const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+        const rzpVerifyRes = await fetch(`https://api.razorpay.com/v1/payments/${razorpayPaymentId}`, {
+          headers: { Authorization: `Basic ${auth}` },
+        });
+        if (!rzpVerifyRes.ok) {
+          throw new HttpsError("failed-precondition", `Payment gateway returned status ${rzpVerifyRes.status} for payment ${razorpayPaymentId}`);
+        }
+        paymentDetail = await rzpVerifyRes.json();
+        if (paymentDetail.status !== "captured" && paymentDetail.status !== "authorized") {
+          throw new HttpsError("invalid-argument", `Payment has status ${paymentDetail.status}, expected captured or authorized`);
+        }
+        if (!paymentDetail.order_id || paymentDetail.order_id !== razorpayOrderId) {
+          throw new HttpsError("invalid-argument", "Payment gateway order ID missing or does not match authoritative razorpayOrderId");
+        }
+      } catch (apiErr) {
+        if (apiErr instanceof HttpsError) throw apiErr;
+        console.error("SAFE DIAGNOSTIC LOG — Razorpay API direct payment lookup failure:", apiErr?.message);
+        throw new HttpsError("internal", "Failed to communicate with payment gateway to verify payment authenticity.");
+      }
 
-      // Update payment status in Firestore
-      await db.collection("payments").doc(String(bookingId)).set({
-        status: "completed",
-        razorpayPaymentId: razorpayPaymentId,
-        razorpayOrderId: razorpayOrderId,
-        razorpaySignature: razorpaySignature,
-        updatedAt: FieldValue.serverTimestamp(),
-      }, { merge: true });
-
-      // Update booking status
-      const cleanBookingId = String(bookingId).trim();
+      // 5. Booking read and state mutation INSIDE db.runTransaction (Requirement 2 & 3)
       const bookingDocRef = db.collection("bookings").doc(cleanBookingId);
-      const bookingSnap = await bookingDocRef.get();
+      let committed = false;
+      let isIdempotentSuccess = false;
 
-      if (bookingSnap.exists) {
-        await bookingDocRef.update({
+      await db.runTransaction(async (transaction) => {
+        // Booking read INSIDE transaction via transaction.get()
+        const bookingSnap = await transaction.get(bookingDocRef);
+        if (!bookingSnap.exists) {
+          throw new HttpsError("not-found", `Booking "${cleanBookingId}" does not exist in authoritative records`);
+        }
+
+        const bookingData = bookingSnap.data() || {};
+
+        // Strict ownership assertion
+        if (!bookingData.userId || bookingData.userId !== userId) {
+          throw new HttpsError("permission-denied", "Unauthorized: you do not have permission to verify payment for this booking");
+        }
+
+        // Assert razorpayOrderId matches authoritative stored orderId
+        const storedOrderId = String(bookingData.orderId || bookingData.razorpayOrderId || "").trim();
+        if (!storedOrderId || storedOrderId !== razorpayOrderId) {
+          throw new HttpsError(
+            "invalid-argument",
+            "Order ID mismatch: supplied razorpayOrderId does not match the authoritative order assigned to this booking."
+          );
+        }
+
+        // Idempotent success check if already confirmed with the same paymentId (Requirement 2)
+        if (bookingData.status === "confirmed") {
+          const storedPaymentId = String(bookingData.paymentId || bookingData.razorpayPaymentId || "").trim();
+          if (storedPaymentId && storedPaymentId === razorpayPaymentId) {
+            isIdempotentSuccess = true;
+            return;
+          }
+          throw new HttpsError(
+            "failed-precondition",
+            `Booking is already confirmed with payment ID "${storedPaymentId}". Cannot re-verify with payment ID "${razorpayPaymentId}".`
+          );
+        }
+
+        // Still throw for cancelled or refunded
+        if (
+          bookingData.status === "cancelled" ||
+          bookingData.status === "refunded"
+        ) {
+          throw new HttpsError(
+            "failed-precondition",
+            `Booking status is already ${bookingData.status}; cannot verify payment.`
+          );
+        }
+
+        // Requirement 3: Only allow transition to 'confirmed' when current status is 'pending'
+        if (bookingData.status !== "pending") {
+          throw new HttpsError(
+            "failed-precondition",
+            `Cannot confirm booking: current status is "${bookingData.status}". Only bookings in "pending" status can be confirmed.`
+          );
+        }
+
+        // Requirement 3: Don't fall back to paidAmount for totalFare; throw if missing
+        const authoritativeTotal = Number(bookingData.totalAmount ?? bookingData.totalFare ?? 0);
+        if (!authoritativeTotal || authoritativeTotal <= 0) {
+          throw new HttpsError("failed-precondition", "Booking is missing authoritative total fare; cannot verify payment.");
+        }
+
+        const authoritativeAdvance = Number(bookingData.advanceAmount ?? bookingData.advanceFare ?? 0);
+        const expectedAmount = authoritativeAdvance > 0 ? authoritativeAdvance : authoritativeTotal;
+
+        // Unconditional captured amount verification against expected booking payment
+        const capturedAmountRupees = paymentDetail.amount ? paymentDetail.amount / 100 : 0;
+        if (Math.abs(capturedAmountRupees - expectedAmount) > 1) {
+          throw new HttpsError(
+            "invalid-argument",
+            `Captured amount mismatch: gateway captured ₹${capturedAmountRupees}, but required booking amount is ₹${expectedAmount}`
+          );
+        }
+
+        const paidAmount = expectedAmount;
+        const currency = bookingData.currency || "INR";
+        const balanceDue = Math.max(0, authoritativeTotal - paidAmount);
+
+        // Atomic writes inside transaction
+        transaction.set(db.collection("payments").doc(cleanBookingId), {
+          bookingId: cleanBookingId,
+          userId: userId,
+          paymentId: razorpayPaymentId,
+          orderId: razorpayOrderId,
+          razorpayPaymentId: razorpayPaymentId,
+          razorpayOrderId: razorpayOrderId,
+          razorpaySignature: razorpaySignature,
+          amount: paidAmount,
+          amountInPaise: Math.round(paidAmount * 100),
+          currency: currency,
+          status: "completed",
+          paymentStatus: "completed",
+          paymentGateway: "razorpay",
+          transactionReference: razorpayPaymentId,
+          paidAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+
+        transaction.update(bookingDocRef, {
           status: "confirmed",
+          bookingStatus: "confirmed",
           paymentStatus: "completed",
           paymentMethod: "razorpay",
+          paymentGateway: "razorpay",
           paymentId: razorpayPaymentId,
+          orderId: razorpayOrderId,
+          transactionReference: razorpayPaymentId,
+          amountPaid: paidAmount,
+          advanceAmount: paidAmount,
+          advanceFare: paidAmount,
+          totalAmount: authoritativeTotal,
+          totalFare: authoritativeTotal,
+          balanceDue: balanceDue,
+          remainingBalance: balanceDue,
+          currency: currency,
           confirmedAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
         });
-      } else {
-        const altQuery = await db.collection("bookings").where("bookingId", "==", cleanBookingId).limit(1).get();
-        if (!altQuery.empty) {
-          await altQuery.docs[0].ref.update({
-            status: "confirmed",
-            paymentStatus: "completed",
-            paymentMethod: "razorpay",
-            paymentId: razorpayPaymentId,
-            confirmedAt: FieldValue.serverTimestamp(),
-            updatedAt: FieldValue.serverTimestamp(),
-          });
-        }
+
+        committed = true;
+      });
+
+      if (isIdempotentSuccess) {
+        return {
+          status: "success",
+          message: "Payment already verified and confirmed",
+          bookingId: cleanBookingId,
+          idempotent: true,
+        };
       }
 
-      console.log("SAFE DIAGNOSTIC LOG — Payment Verified & Saved:", {
-        bookingId: bookingId,
-        status: "completed",
-      });
-
-      // Dispatch booking confirmed notification to user (BUG-017)
-      await createServerNotification(userId, {
-        bookingId: cleanBookingId,
-        title: "Booking Confirmed! 🎉",
-        message: `Your payment was verified and booking #${cleanBookingId.slice(-6).toUpperCase()} is confirmed. Dedicated chauffeur assignment in progress.`,
-        type: "booking_confirmed",
-        actionUrl: `/bookings/${cleanBookingId}`,
-      });
+      // 6. Dispatch notification ONLY AFTER successful commit (Requirement 2)
+      if (committed) {
+        try {
+          await createServerNotification(userId, {
+            bookingId: cleanBookingId,
+            title: "Booking Confirmed! 🎉",
+            message: `Your payment was verified and booking #${cleanBookingId.slice(-6).toUpperCase()} is confirmed. Dedicated chauffeur assignment in progress.`,
+            type: "booking_confirmed",
+            actionUrl: `/bookings/${cleanBookingId}`,
+          });
+        } catch (notifErr) {
+          console.warn("SAFE DIAGNOSTIC LOG — Notification dispatch notice:", notifErr.message);
+        }
+      }
 
       return {
         status: "success",
         message: "Payment verified successfully",
-        bookingId: bookingId,
+        bookingId: cleanBookingId,
       };
 
     } catch (error) {
@@ -1612,16 +1584,12 @@ exports.verifyRazorpayPayment = onCall(
  * Processes server-to-server webhook notifications directly from Razorpay.
  * Supported events: payment.captured, payment.failed, refund.processed
  */
-exports.razorpayWebhook = onRequest(
-  {
-    region: "us-central1",
-  },
-  async (req, res) => {
-    // Only accept POST requests from Razorpay
-    if (req.method !== "POST") {
-      res.setHeader("Allow", "POST");
-      return res.status(405).json({ error: "Method Not Allowed" });
-    }
+async function razorpayWebhookHandler(req, res) {
+  // Only accept POST requests from Razorpay
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return res.status(405).json({ error: "Method Not Allowed" });
+  }
 
     try {
       const webhookSignature = req.headers["x-razorpay-signature"];
@@ -1631,9 +1599,9 @@ exports.razorpayWebhook = onRequest(
       }
 
       loadEnvFallback();
-      const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET || "").trim();
+      const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET || "").trim();
       if (!webhookSecret) {
-        console.error("SAFE DIAGNOSTIC LOG — Webhook secret is not configured");
+        console.error("SAFE DIAGNOSTIC LOG — Webhook secret (RAZORPAY_WEBHOOK_SECRET) is not configured. Rejecting request.");
         return res.status(500).json({ error: "Webhook secret not configured" });
       }
 
@@ -1645,7 +1613,11 @@ exports.razorpayWebhook = onRequest(
         .update(rawBody)
         .digest("hex");
 
-      if (expectedSignature !== webhookSignature) {
+      const isSigValid =
+        expectedSignature.length === webhookSignature.length &&
+        crypto.timingSafeEqual(Buffer.from(expectedSignature), Buffer.from(webhookSignature));
+
+      if (!isSigValid) {
         console.error("SAFE DIAGNOSTIC LOG — Razorpay webhook signature verification failed");
         return res.status(400).json({ error: "Invalid webhook signature" });
       }
@@ -1678,65 +1650,330 @@ exports.razorpayWebhook = onRequest(
       }
 
       if (eventType === "payment.captured") {
+        // Requirement 4: Require paymentEntity.currency === 'INR'
+        if (paymentEntity.currency !== "INR") {
+          console.error("SAFE DIAGNOSTIC LOG — Webhook rejected: currency must be INR, got:", paymentEntity.currency);
+          return res.status(400).json({ error: "Invalid currency: currency must be INR" });
+        }
+
         const paymentId = paymentEntity.id;
         const orderId = paymentEntity.order_id;
         const amountPaise = paymentEntity.amount;
         const amountRupees = amountPaise ? amountPaise / 100 : 0;
+        const currency = paymentEntity.currency || "INR";
 
         if (resolvedBookingId) {
           const cleanBookingId = String(resolvedBookingId).trim();
-          
-          // Check existing booking status to prevent duplicate confirmation & duplicate notification
           const bookingDocRef = db.collection("bookings").doc(cleanBookingId);
-          const bookingSnap = await bookingDocRef.get();
-          const currentBooking = bookingSnap.exists ? bookingSnap.data() : null;
-          const isAlreadyConfirmed = currentBooking?.status === "confirmed" && currentBooking?.paymentStatus === "completed";
 
-          // Idempotent payment document update
-          await db.collection("payments").doc(cleanBookingId).set({
-            bookingId: cleanBookingId,
-            userId: resolvedUserId || currentBooking?.userId || null,
-            razorpayPaymentId: paymentId,
-            razorpayOrderId: orderId || null,
-            status: "completed",
-            amount: amountRupees,
-            amountInPaise: amountPaise,
-            paymentMethod: paymentEntity.method || "razorpay",
-            updatedAt: FieldValue.serverTimestamp(),
-          }, { merge: true });
+          let notificationRecipient = null;
+          let shouldSendNotification = false;
 
-          if (isAlreadyConfirmed) {
-            console.log("SAFE DIAGNOSTIC LOG — Webhook duplicate event handled: booking is already confirmed:", cleanBookingId);
-          } else {
-            // Confirm booking and send one-time notification
-            if (bookingSnap.exists) {
-              await bookingDocRef.update({
+          let txResult = null;
+          try {
+            txResult = await db.runTransaction(async (transaction) => {
+              // Booking read INSIDE db.runTransaction via transaction.get() (Requirement 2)
+              const bookingSnap = await transaction.get(bookingDocRef);
+              if (!bookingSnap.exists) {
+                console.warn("SAFE DIAGNOSTIC LOG — Webhook captured funds for non-existent booking; writing payments_review:", {
+                  bookingId: cleanBookingId,
+                  paymentId,
+                  orderId,
+                  amountRupees,
+                });
+                transaction.set(db.collection("payments_review").doc(paymentId), {
+                  bookingId: cleanBookingId,
+                  userId: resolvedUserId || null,
+                  paymentId: paymentId,
+                  orderId: orderId || null,
+                  razorpayPaymentId: paymentId,
+                  razorpayOrderId: orderId || null,
+                  status: "requires_refund_review",
+                  paymentStatus: "requires_refund_review",
+                  requiresRefundReview: true,
+                  refundReviewReason: `Payment captured but booking #${cleanBookingId} was not found in bookings collection`,
+                  bookingStatusAtCapture: "not_found",
+                  existingPaymentId: null,
+                  amount: amountRupees,
+                  amountInPaise: amountPaise,
+                  currency: currency,
+                  paymentMethod: paymentEntity.method || "razorpay",
+                  paymentGateway: "razorpay",
+                  transactionReference: paymentId,
+                  paidAt: FieldValue.serverTimestamp(),
+                  createdAt: FieldValue.serverTimestamp(),
+                  updatedAt: FieldValue.serverTimestamp(),
+                });
+                return { aborted: true, reason: "requires_refund_review", status: 200, requiresRefundReview: true, unresolvableBooking: true };
+              }
+
+              const currentBooking = bookingSnap.data() || {};
+
+              // Webhook handling for already confirmed bookings (Requirement 1)
+              if (currentBooking.status === "confirmed") {
+                let storedPaymentId = currentBooking.paymentId || currentBooking.razorpayPaymentId;
+                if (!storedPaymentId) {
+                  try {
+                    const existingPaySnap = await transaction.get(db.collection("payments").doc(cleanBookingId));
+                    if (existingPaySnap.exists) {
+                      storedPaymentId = existingPaySnap.data()?.paymentId || existingPaySnap.data()?.razorpayPaymentId;
+                    }
+                  } catch (_) {}
+                }
+
+                // If SAME paymentId: do nothing (no writes, no notifications)
+                if (storedPaymentId && storedPaymentId === paymentId) {
+                  console.warn("SAFE DIAGNOSTIC LOG — Webhook idempotent replay: same paymentId on confirmed booking:", {
+                    bookingId: cleanBookingId,
+                    paymentId,
+                  });
+                  return { aborted: true, reason: "already_confirmed", status: 200 };
+                }
+
+                // If DIFFERENT paymentId on confirmed booking:
+                // Write a separate record to payments_review/{paymentId} with requiresRefundReview: true
+                // WITHOUT touching existing payments doc or booking doc.
+                console.warn("SAFE DIAGNOSTIC LOG — Webhook captured conflicting payment on already confirmed booking; writing separate payments_review doc:", {
+                  bookingId: cleanBookingId,
+                  existingPaymentId: storedPaymentId,
+                  incomingPaymentId: paymentId,
+                  amountRupees,
+                });
+
+                transaction.set(db.collection("payments_review").doc(paymentId), {
+                  bookingId: cleanBookingId,
+                  userId: resolvedUserId || currentBooking.userId || null,
+                  paymentId: paymentId,
+                  orderId: orderId,
+                  razorpayPaymentId: paymentId,
+                  razorpayOrderId: orderId,
+                  status: "requires_refund_review",
+                  paymentStatus: "requires_refund_review",
+                  requiresRefundReview: true,
+                  refundReviewReason: `Duplicate/conflicting payment captured for already confirmed booking (existing payment: ${storedPaymentId || "unknown"})`,
+                  bookingStatusAtCapture: "confirmed",
+                  existingPaymentId: storedPaymentId || null,
+                  amount: amountRupees,
+                  amountInPaise: amountPaise,
+                  currency: currency,
+                  paymentMethod: paymentEntity.method || "razorpay",
+                  paymentGateway: "razorpay",
+                  transactionReference: paymentId,
+                  paidAt: FieldValue.serverTimestamp(),
+                  createdAt: FieldValue.serverTimestamp(),
+                  updatedAt: FieldValue.serverTimestamp(),
+                });
+
+                return { aborted: true, reason: "requires_refund_review", status: 200, requiresRefundReview: true, conflictingPayment: true };
+              }
+
+              // Requirement 1: for non-pending/cancelled/refunded bookings:
+              // If stored paymentId (booking or payments doc) equals incoming paymentId: do nothing (no writes, return 200).
+              // If different paymentId: write ONLY to payments_review/{paymentId} and NEVER modify payments/{bookingId}.
+              const isNonPendingOrCancelled =
+                currentBooking.status === "cancelled" ||
+                currentBooking.status === "refunded" ||
+                currentBooking.status !== "pending";
+
+              if (isNonPendingOrCancelled) {
+                let storedPaymentId = currentBooking.paymentId || currentBooking.razorpayPaymentId;
+                if (!storedPaymentId) {
+                  try {
+                    const existingPaySnap = await transaction.get(db.collection("payments").doc(cleanBookingId));
+                    if (existingPaySnap.exists) {
+                      storedPaymentId = existingPaySnap.data()?.paymentId || existingPaySnap.data()?.razorpayPaymentId;
+                    }
+                  } catch (_) {}
+                }
+
+                // If storedPaymentId equals incoming paymentId: do nothing (no writes, return 200)
+                if (storedPaymentId && storedPaymentId === paymentId) {
+                  console.warn("SAFE DIAGNOSTIC LOG — Webhook idempotent replay: same paymentId on non-pending/cancelled booking:", {
+                    bookingId: cleanBookingId,
+                    status: currentBooking.status,
+                    paymentId,
+                  });
+                  return { aborted: true, reason: "replay_after_cancellation", status: 200 };
+                }
+
+                // If DIFFERENT paymentId: write ONLY to payments_review/{paymentId} and NEVER modify payments/{cleanBookingId}
+                console.warn("SAFE DIAGNOSTIC LOG — Webhook captured funds with different paymentId on non-pending/cancelled booking; writing ONLY to payments_review:", {
+                  bookingId: cleanBookingId,
+                  status: currentBooking.status,
+                  storedPaymentId,
+                  incomingPaymentId: paymentId,
+                  amountRupees,
+                });
+
+                transaction.set(db.collection("payments_review").doc(paymentId), {
+                  bookingId: cleanBookingId,
+                  userId: resolvedUserId || currentBooking.userId || null,
+                  paymentId: paymentId,
+                  orderId: orderId,
+                  razorpayPaymentId: paymentId,
+                  razorpayOrderId: orderId,
+                  status: "requires_refund_review",
+                  paymentStatus: "requires_refund_review",
+                  requiresRefundReview: true,
+                  refundReviewReason: `Payment captured after booking was ${currentBooking.status || "non-pending"} (stored payment: ${storedPaymentId || "none"})`,
+                  bookingStatusAtCapture: currentBooking.status || "unknown",
+                  existingPaymentId: storedPaymentId || null,
+                  amount: amountRupees,
+                  amountInPaise: amountPaise,
+                  currency: currency,
+                  paymentMethod: paymentEntity.method || "razorpay",
+                  paymentGateway: "razorpay",
+                  transactionReference: paymentId,
+                  paidAt: FieldValue.serverTimestamp(),
+                  createdAt: FieldValue.serverTimestamp(),
+                  updatedAt: FieldValue.serverTimestamp(),
+                });
+
+                // CRITICAL: NO booking status change and NO modification to payments/{cleanBookingId}!
+                return { aborted: true, reason: "requires_refund_review", status: 200, requiresRefundReview: true, conflictingPayment: true };
+              }
+
+              // Requirement 1: require storedOrderId AND event order_id to exist and match (no conditional skip)
+              const storedOrderId = String(currentBooking.orderId || currentBooking.razorpayOrderId || "").trim();
+              if (!orderId || !storedOrderId || storedOrderId !== orderId) {
+                console.error("SAFE DIAGNOSTIC LOG — Webhook rejected: order_id requirement failed. Stored:", storedOrderId, "Event:", orderId);
+                return { aborted: true, reason: "order_id_mismatch", status: 400 };
+              }
+
+              // Requirement 1: reject if the booking's advanceAmount is missing or <= 0
+              const authoritativeAdvance = Number(currentBooking.advanceAmount ?? currentBooking.advanceFare ?? 0);
+              if (!authoritativeAdvance || authoritativeAdvance <= 0) {
+                console.error("SAFE DIAGNOSTIC LOG — Webhook rejected: missing or invalid advanceAmount on booking:", cleanBookingId);
+                return { aborted: true, reason: "missing_advance_amount", status: 400 };
+              }
+
+              const totalAmount = currentBooking.totalAmount || currentBooking.totalFare || amountRupees;
+
+              // Anti-tampering underpayment check
+              if (amountRupees < (authoritativeAdvance - 1)) {
+                console.warn("SAFE DIAGNOSTIC LOG — Webhook underpayment detected on booking:", cleanBookingId, {
+                  received: amountRupees,
+                  expectedAdvance: authoritativeAdvance,
+                });
+                transaction.update(bookingDocRef, {
+                  paymentStatus: "partially_paid",
+                  requiresPaymentReview: true,
+                  amountPaid: amountRupees,
+                  balanceDue: Math.max(0, totalAmount - amountRupees),
+                  underpaidNote: `Received payment ₹${amountRupees} is less than required advance ₹${authoritativeAdvance}. Flagged for review.`,
+                  updatedAt: FieldValue.serverTimestamp(),
+                });
+                return { underpaid: true, status: 200 };
+              }
+
+              // Amount verified — write payment doc and confirm booking atomically inside transaction
+              const balanceDue = Math.max(0, totalAmount - amountRupees);
+              transaction.set(db.collection("payments").doc(cleanBookingId), {
+                bookingId: cleanBookingId,
+                userId: resolvedUserId || currentBooking.userId || null,
+                paymentId: paymentId,
+                orderId: orderId,
+                razorpayPaymentId: paymentId,
+                razorpayOrderId: orderId,
+                status: "completed",
+                paymentStatus: "completed",
+                amount: amountRupees,
+                amountInPaise: amountPaise,
+                currency: currency,
+                paymentMethod: paymentEntity.method || "razorpay",
+                paymentGateway: "razorpay",
+                transactionReference: paymentId,
+                paidAt: FieldValue.serverTimestamp(),
+                updatedAt: FieldValue.serverTimestamp(),
+              }, { merge: true });
+
+              transaction.update(bookingDocRef, {
                 status: "confirmed",
+                bookingStatus: "confirmed",
                 paymentStatus: "completed",
                 paymentMethod: "razorpay",
+                paymentGateway: "razorpay",
                 paymentId: paymentId,
-                confirmedAt: currentBooking?.confirmedAt || FieldValue.serverTimestamp(),
+                orderId: orderId,
+                transactionReference: paymentId,
+                amountPaid: amountRupees,
+                currency: currency,
+                balanceDue: balanceDue,
+                remainingBalance: balanceDue,
+                confirmedAt: FieldValue.serverTimestamp(),
                 updatedAt: FieldValue.serverTimestamp(),
               });
-            }
 
-            const notifUser = resolvedUserId || currentBooking?.userId;
-            if (notifUser) {
-              await createServerNotification(notifUser, {
+              notificationRecipient = resolvedUserId || currentBooking.userId;
+              shouldSendNotification = true;
+              return { success: true, status: 200 };
+            });
+          } catch (txErr) {
+            console.error("SAFE DIAGNOSTIC LOG — Webhook transaction failed:", txErr.message);
+            return res.status(500).json({ error: "Transaction failed" });
+          }
+
+          if (txResult?.aborted) {
+            return res.status(txResult.status || 200).json({ status: txResult.reason });
+          }
+
+          if (txResult?.underpaid) {
+            return res.status(200).json({ status: "underpayment_flagged" });
+          }
+
+          // Send notification ONLY after a successful commit (Requirement 2)
+          if (shouldSendNotification && notificationRecipient) {
+            try {
+              await createServerNotification(notificationRecipient, {
                 bookingId: cleanBookingId,
                 title: "Payment Confirmed via Webhook! 🎉",
                 message: `Payment of ₹${amountRupees.toLocaleString("en-IN")} was received and booking #${cleanBookingId.slice(-6).toUpperCase()} is confirmed.`,
                 type: "booking_confirmed",
                 actionUrl: `/bookings/${cleanBookingId}`,
               });
+            } catch (notifErr) {
+              console.warn("SAFE DIAGNOSTIC LOG — Webhook notification failed:", notifErr.message);
             }
           }
+
+          return res.status(200).json({ status: "success", received: true });
+        } else {
+          // Requirement 3: if payment.captured arrives and no booking can be resolved,
+          // write payments_review/{paymentId} with requiresRefundReview: true and return 200.
+          console.warn("SAFE DIAGNOSTIC LOG — Webhook captured funds with unresolvable booking; writing payments_review:", {
+            paymentId,
+            orderId,
+            amountRupees,
+          });
+          await db.collection("payments_review").doc(paymentId).set({
+            bookingId: null,
+            userId: resolvedUserId || null,
+            paymentId: paymentId,
+            orderId: orderId || null,
+            razorpayPaymentId: paymentId,
+            razorpayOrderId: orderId || null,
+            status: "requires_refund_review",
+            paymentStatus: "requires_refund_review",
+            requiresRefundReview: true,
+            refundReviewReason: "Payment captured but no booking could be resolved from notes or order ID",
+            bookingStatusAtCapture: "unresolved",
+            existingPaymentId: null,
+            amount: amountRupees,
+            amountInPaise: amountPaise,
+            currency: currency,
+            paymentMethod: paymentEntity.method || "razorpay",
+            paymentGateway: "razorpay",
+            transactionReference: paymentId,
+            paidAt: FieldValue.serverTimestamp(),
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          return res.status(200).json({ status: "requires_refund_review", unresolvableBooking: true });
         }
       } else if (eventType === "payment.failed") {
         if (resolvedBookingId) {
           const cleanBookingId = String(resolvedBookingId).trim();
           
-          // Out-of-order event protection: Never overwrite completed payment with failed
           const existingPaymentSnap = await db.collection("payments").doc(cleanBookingId).get();
           const existingPaymentData = existingPaymentSnap.exists ? existingPaymentSnap.data() : null;
 
@@ -1744,7 +1981,12 @@ exports.razorpayWebhook = onRequest(
             console.warn("SAFE DIAGNOSTIC LOG — Out-of-order payment.failed event received for already completed payment. Preserving completed state:", cleanBookingId);
           } else {
             await db.collection("payments").doc(cleanBookingId).set({
+              bookingId: cleanBookingId,
               status: "failed",
+              paymentStatus: "failed",
+              paymentGateway: "razorpay",
+              paymentId: paymentEntity.id || null,
+              transactionReference: paymentEntity.id || null,
               errorDescription: paymentEntity.error_description || "Payment failed",
               errorCode: paymentEntity.error_code || null,
               updatedAt: FieldValue.serverTimestamp(),
@@ -1752,33 +1994,133 @@ exports.razorpayWebhook = onRequest(
           }
         }
       } else if (eventType === "refund.processed") {
-        if (resolvedBookingId) {
-          const cleanBookingId = String(resolvedBookingId).trim();
+        // Resolve booking from refundEntity.payment_id when notes-based lookup fails
+        let refundBookingId = resolvedBookingId;
+        if (!refundBookingId && refundEntity.payment_id) {
+          try {
+            const payLookup = await db.collection("payments")
+              .where("razorpayPaymentId", "==", refundEntity.payment_id)
+              .limit(1).get();
+            if (!payLookup.empty) {
+              refundBookingId = payLookup.docs[0].id;
+            }
+          } catch (refundLookupErr) {
+            console.warn("SAFE DIAGNOSTIC LOG — refund.processed: failed payment_id lookup:", refundLookupErr.message);
+          }
+        }
+        if (refundBookingId) {
+          const cleanBookingId = String(refundBookingId).trim();
           await db.collection("payments").doc(cleanBookingId).set({
             refundStatus: "processed",
             refundId: refundEntity.id || null,
             refundAmount: refundEntity.amount ? refundEntity.amount / 100 : 0,
+            refundPaymentId: refundEntity.payment_id || null,
+            paymentGateway: "razorpay",
             updatedAt: FieldValue.serverTimestamp(),
           }, { merge: true });
         }
       }
 
-      // Acknowledge Razorpay promptly with 200 OK
       return res.status(200).json({ status: "success", received: true });
 
     } catch (err) {
       console.error("SAFE DIAGNOSTIC LOG — Razorpay Webhook Processing Error:", err);
       return res.status(500).json({ error: "Internal webhook processing error" });
     }
-  }
+}
+
+exports.razorpayWebhookHandler = razorpayWebhookHandler;
+exports.razorpayWebhook = onRequest(
+  {
+    region: "us-central1",
+    secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"],
+  },
+  razorpayWebhookHandler
 );
 
 /**
- * Compatibility getPaymentStatus for client checks
+ * CLOUD FUNCTION TRIGGER: payments_review Alert Dispatcher (Requirement 2)
+ * Triggered automatically when a new record is created in /payments_review
+ * Sends an email or Slack alert to administrators for review
  */
+async function onPaymentsReviewCreatedHandler(event) {
+  const snap = event.data;
+  if (!snap) return;
+  const reviewData = snap.data() || {};
+  const reviewId = event.params.reviewId;
+
+  // Requirement 2: Read the real field names (amount, refundReviewReason)
+  const amount = Number(reviewData.amount || 0);
+  const refundReviewReason = reviewData.refundReviewReason || "Captured funds requiring review";
+
+  console.warn("ADMIN SECURITY ALERT — Captured funds requiring review created in /payments_review:", {
+    reviewId,
+    bookingId: reviewData.bookingId,
+    paymentId: reviewData.paymentId,
+    amount,
+    refundReviewReason,
+  });
+
+  // Write alert notification to admin notifications ledger (targetRole == 'admin')
+  try {
+    await db.collection("notifications").add({
+      type: "PAYMENTS_REVIEW_ALERT",
+      title: "⚠️ Action Required: Duplicate/Conflicting Payment Captured",
+      message: `Payment ${reviewData.paymentId || reviewId} for ₹${amount} requires review: ${refundReviewReason}`,
+      reviewId,
+      bookingId: reviewData.bookingId || null,
+      paymentId: reviewData.paymentId || null,
+      amount,
+      refundReviewReason,
+      createdAt: FieldValue.serverTimestamp(),
+      read: false,
+      priority: "high",
+      targetRole: "admin",
+    });
+  } catch (err) {
+    console.warn("SAFE DIAGNOSTIC LOG — Failed to write notification for payments_review alert:", err.message);
+  }
+
+  // Dispatch Slack / Webhook alert if configured
+  // SECURITY_ALERT_WEBHOOK_URL is a defineSecret; wrapped in try/catch so Slack outage never causes retries
+  let alertWebhookUrl = "";
+  try {
+    alertWebhookUrl = (typeof securityAlertWebhookUrl.value === "function" ? securityAlertWebhookUrl.value() : null) || process.env.SECURITY_ALERT_WEBHOOK_URL || "";
+  } catch (_) {
+    alertWebhookUrl = process.env.SECURITY_ALERT_WEBHOOK_URL || "";
+  }
+
+  if (alertWebhookUrl && typeof fetch === "function") {
+    try {
+      await fetch(alertWebhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: `🚨 *ZENERA SECURITY ALERT: Payment Review Required*\n*Review ID:* ${reviewId}\n*Booking ID:* ${reviewData.bookingId || "unresolved"}\n*Payment ID:* ${reviewData.paymentId}\n*Amount:* ₹${amount}\n*Reason:* ${refundReviewReason}`,
+        }),
+      });
+    } catch (alertErr) {
+      // Safe swallow: Slack or webhook outage must never cause Cloud Function retry
+      console.warn("SAFE DIAGNOSTIC LOG — Failed to dispatch alert webhook for payments_review (swallowed to prevent retries):", alertErr.message);
+    }
+  }
+}
+
+exports.onPaymentsReviewCreatedHandler = onPaymentsReviewCreatedHandler;
+exports.onPaymentsReviewCreated = onDocumentCreated(
+  {
+    document: "payments_review/{reviewId}",
+    region: "us-central1",
+    secrets: [securityAlertWebhookUrl],
+  },
+  onPaymentsReviewCreatedHandler
+);
+
 exports.getPaymentStatus = onCall(
   {
     region: "us-central1",
+    cors: true,
+    invoker: "public",
   },
   async (request) => {
     if (!request.auth || !request.auth.uid) {
@@ -1809,6 +2151,8 @@ exports.getPaymentStatus = onCall(
 exports.createBooking = onCall(
   {
     region: "us-central1",
+    cors: true,
+    invoker: "public",
   },
   async (request) => {
     if (!request.auth || !request.auth.uid) {
@@ -1973,6 +2317,13 @@ exports.createBooking = onCall(
     if (data?.category) newBooking.category = data.category;
     if (idempotencyKey) newBooking.idempotencyKey = idempotencyKey;
 
+    // Departure date and time fields (authoritative booking schedule)
+    if (data?.departureDate) newBooking.departureDate = String(data.departureDate).trim();
+    if (data?.departureTime) newBooking.departureTime = String(data.departureTime).trim();
+    if (data?.travelDate) newBooking.travelDate = String(data.travelDate).trim();
+    if (data?.tripTime) newBooking.tripTime = String(data.tripTime).trim();
+    if (data?.time) newBooking.time = String(data.time).trim();
+
     // Strict Validation (Requirement 7 & 8): Verify every orderedItinerary item has valid numeric distanceKm
     if (!Array.isArray(newBooking.orderedItinerary) || newBooking.orderedItinerary.length === 0) {
       throw new HttpsError(
@@ -2102,45 +2453,156 @@ exports.createBooking = onCall(
   }
 );
 
-// Helper for parsing trip start date & time on server
+// Helper for parsing trip start date & time on server in IST (+05:30)
 function parseTripStartDateTimeServer(booking) {
-  if (!booking) return null;
-  if (booking.startDateTime) {
-    const d = new Date(booking.startDateTime);
-    if (!isNaN(d.getTime())) return d;
+  if (!booking) {
+    throw new HttpsError("invalid-argument", "Missing booking data for departure date/time parsing.");
   }
-  const dateVal = booking.requestedStartDate || booking.startDate;
-  if (!dateVal) return null;
-  let dateStr = "";
-  if (typeof dateVal === "string") {
-    dateStr = dateVal.split("T")[0];
-  } else if (dateVal instanceof Date && !isNaN(dateVal.getTime())) {
-    dateStr = dateVal.toISOString().split("T")[0];
-  } else if (dateVal.toDate && typeof dateVal.toDate === "function") {
-    dateStr = dateVal.toDate().toISOString().split("T")[0];
-  } else if (typeof dateVal.seconds === "number") {
-    dateStr = new Date(dateVal.seconds * 1000).toISOString().split("T")[0];
-  }
-  if (!dateStr) return null;
 
-  const timeStr = booking.tripTime || booking.time || "06:00 AM";
-  let hours = 6;
-  let minutes = 0;
-  const timeMatch = String(timeStr).match(/(\d{1,2}):(\d{2})(?:\s*([APap][Mm]))?/);
-  if (timeMatch) {
-    hours = parseInt(timeMatch[1], 10);
-    minutes = parseInt(timeMatch[2], 10);
+  const rawDate =
+    booking.departureDate ||
+    booking.departureDateTime ||
+    booking.startDateTime ||
+    booking.travelDate ||
+    booking.requestedStartDate ||
+    booking.startDate ||
+    booking.pickupDate ||
+    booking.date;
+
+  if (!rawDate) {
+    throw new HttpsError("invalid-argument", "Missing departure date on booking.");
+  }
+
+  const rawTime =
+    booking.departureTime ||
+    booking.travelTime ||
+    booking.tripTime ||
+    booking.time ||
+    booking.pickupTime;
+
+  let year, month, day, hours, minutes;
+  let hasExtractedTime = false;
+
+  const istOffsetMs = (5 * 60 + 30) * 60 * 1000;
+
+  // Case A: Date object or Firestore Timestamp
+  const isBareDateOrTimestamp =
+    (rawDate instanceof Date && !isNaN(rawDate.getTime())) ||
+    (rawDate && typeof rawDate.toDate === "function") ||
+    (rawDate && typeof rawDate.seconds === "number");
+
+  if (isBareDateOrTimestamp) {
+    if (!rawTime || typeof rawTime !== "string" || !rawTime.trim()) {
+      throw new HttpsError(
+        "invalid-argument",
+        "Authoritative departure time field is required when departure date source is a bare Timestamp or Date object."
+      );
+    }
+    let d;
+    if (rawDate instanceof Date) {
+      d = rawDate;
+    } else if (typeof rawDate.toDate === "function") {
+      d = rawDate.toDate();
+    } else {
+      d = new Date(rawDate.seconds * 1000);
+    }
+    if (!d || isNaN(d.getTime())) {
+      throw new HttpsError("invalid-argument", "Invalid Date or Timestamp provided as departure date.");
+    }
+    const istDate = new Date(d.getTime() + istOffsetMs);
+    year = istDate.getUTCFullYear();
+    month = istDate.getUTCMonth() + 1;
+    day = istDate.getUTCDate();
+  } else if (typeof rawDate === "string") {
+    const trimmed = rawDate.trim();
+    // Check if it is a full datetime string with T or space
+    const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/);
+    if (isoMatch) {
+      const tzPart = isoMatch[7];
+      if (tzPart) {
+        // Has explicit timezone (e.g. Z or +05:30)
+        const d = new Date(trimmed);
+        if (isNaN(d.getTime())) {
+          throw new HttpsError("invalid-argument", `Invalid departure datetime: "${trimmed}".`);
+        }
+        const istDate = new Date(d.getTime() + istOffsetMs);
+        year = istDate.getUTCFullYear();
+        month = istDate.getUTCMonth() + 1;
+        day = istDate.getUTCDate();
+        hours = istDate.getUTCHours();
+        minutes = istDate.getUTCMinutes();
+      } else {
+        // Timezone-less ISO string: treat as IST (+05:30)
+        year = parseInt(isoMatch[1], 10);
+        month = parseInt(isoMatch[2], 10);
+        day = parseInt(isoMatch[3], 10);
+        hours = parseInt(isoMatch[4], 10);
+        minutes = parseInt(isoMatch[5], 10);
+      }
+      hasExtractedTime = true;
+    } else {
+      const dateOnlyMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (dateOnlyMatch) {
+        year = parseInt(dateOnlyMatch[1], 10);
+        month = parseInt(dateOnlyMatch[2], 10);
+        day = parseInt(dateOnlyMatch[3], 10);
+      } else {
+        throw new HttpsError("invalid-argument", `Invalid departure date format: "${trimmed}".`);
+      }
+    }
+  } else {
+    throw new HttpsError(
+      "invalid-argument",
+      `Unsupported departure date type: "${typeof rawDate}". Expected ISO date string, Date, or Timestamp.`
+    );
+  }
+
+  // If a dedicated time field is provided, it takes precedence or provides the time
+  if (rawTime && typeof rawTime === "string" && rawTime.trim()) {
+    const timeMatch = rawTime.trim().match(/^(\d{1,2}):(\d{2})(?:\s*([APap][Mm]))?$/);
+    if (!timeMatch) {
+      throw new HttpsError("invalid-argument", `Unparseable trip departure time format: "${rawTime}".`);
+    }
+    let h = parseInt(timeMatch[1], 10);
+    const m = parseInt(timeMatch[2], 10);
     const meridiem = timeMatch[3]?.toUpperCase();
-    if (meridiem === "PM" && hours < 12) hours += 12;
-    if (meridiem === "AM" && hours === 12) hours = 0;
+
+    if (meridiem) {
+      if (h < 1 || h > 12 || m < 0 || m > 59) {
+        throw new HttpsError("invalid-argument", `Invalid 12-hour time: "${rawTime}".`);
+      }
+      if (meridiem === "PM" && h < 12) h += 12;
+      if (meridiem === "AM" && h === 12) h = 0;
+    } else {
+      if (h < 0 || h > 23 || m < 0 || m > 59) {
+        throw new HttpsError("invalid-argument", `Invalid 24-hour time: "${rawTime}".`);
+      }
+    }
+    hours = h;
+    minutes = m;
+    hasExtractedTime = true;
   }
-  const parts = dateStr.split("-").map(Number);
-  if (parts.length < 3 || isNaN(parts[0]) || isNaN(parts[1]) || isNaN(parts[2])) {
-    const fallback = new Date(dateVal);
-    return isNaN(fallback.getTime()) ? null : fallback;
+
+  if (!hasExtractedTime) {
+    throw new HttpsError("invalid-argument", "Missing authoritative trip departure time.");
   }
-  return new Date(parts[0], parts[1] - 1, parts[2], hours, minutes, 0, 0);
+
+  // Build departure point in IST (+05:30) independent of server timezone
+  // Date.UTC gives milliseconds in UTC for year, month-1, day, hours, minutes.
+  // Since the hours/minutes are in IST (+05:30), UTC time is IST - 5.5 hours.
+  const departureUtcMillis = Date.UTC(year, month - 1, day, hours, minutes, 0, 0) - istOffsetMs;
+  if (isNaN(departureUtcMillis)) {
+    throw new HttpsError("invalid-argument", "Calculated departure date is invalid.");
+  }
+
+  const finalDepartureDate = new Date(departureUtcMillis);
+  if (isNaN(finalDepartureDate.getTime())) {
+    throw new HttpsError("invalid-argument", "Calculated departure date is invalid.");
+  }
+
+  return finalDepartureDate;
 }
+exports.parseTripStartDateTimeServer = parseTripStartDateTimeServer;
 
 // ============================================================
 // 3b. `cancelBooking`
@@ -2150,6 +2612,9 @@ function parseTripStartDateTimeServer(booking) {
 exports.cancelBooking = onCall(
   {
     region: "us-central1",
+    cors: true,
+    invoker: "public",
+    secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"],
   },
   async (request) => {
     // 1. Authenticate user
@@ -2477,6 +2942,7 @@ exports.webcancelbooking = onCall(
     region: "us-central1",
     cors: true,
     invoker: "public",
+    secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"],
   },
   async (request) => {
     // 1. Authenticate user
@@ -2938,7 +3404,7 @@ exports.requestBookingCancellation = onCall(
       );
     }
 
-    // 6. Check scheduled departure
+    // 6. Check scheduled departure & calculate preliminary policy bracket
     const serverNow = new Date();
     const tripStart = parseTripStartDateTimeServer(bookingData);
     if (tripStart && tripStart.getTime() <= serverNow.getTime()) {
@@ -2947,6 +3413,50 @@ exports.requestBookingCancellation = onCall(
         "The scheduled trip departure time has already passed. Online cancellation is no longer permitted."
       );
     }
+
+    const hoursRemaining = tripStart
+      ? (tripStart.getTime() - serverNow.getTime()) / (1000 * 60 * 60)
+      : 999;
+
+    const totalFare = Number(
+      bookingData.totalAmount ||
+      bookingData.totalFare ||
+      bookingData.estimatedFare ||
+      0
+    );
+
+    let bracketId = "72h_plus";
+    let deductionAmount = 0;
+    if (hoursRemaining >= 72) {
+      bracketId = "72h_plus";
+      deductionAmount = 0;
+    } else if (hoursRemaining >= 48) {
+      bracketId = "48_72h";
+      deductionAmount = 200;
+    } else if (hoursRemaining >= 24) {
+      bracketId = "24_48h";
+      deductionAmount = Math.round(totalFare * 0.125);
+    } else if (hoursRemaining >= 12) {
+      bracketId = "12_24h";
+      deductionAmount = Math.round(totalFare * 0.1875);
+    } else {
+      bracketId = "under_12h";
+      deductionAmount = Math.round(totalFare * 0.25);
+    }
+
+    let collectedAmount = Number(
+      bookingData.amountPaid ??
+      bookingData.advanceAmount ??
+      bookingData.advanceFare ??
+      bookingData.advancePaymentAmount ??
+      bookingData.paidAmount ??
+      0
+    );
+    if (collectedAmount === 0 && (bookingData.paymentStatus === "completed" || bookingData.paymentStatus === "paid" || bookingData.status === "confirmed")) {
+      collectedAmount = totalFare;
+    }
+
+    const calculatedRefundAmount = Math.max(0, Math.min(collectedAmount, collectedAmount - deductionAmount));
 
     // 7. Store cancellation request against EXISTING booking document
     const previousStatus = bookingData.status || "confirmed";
@@ -2966,7 +3476,17 @@ exports.requestBookingCancellation = onCall(
       },
       reason: reason, // Top-level compatibility for external Admin Panel
       cancellationReason: reason,
+      cancellationDescription: details,
       cancellationDetails: details,
+      cancellationRequestedAt: FieldValue.serverTimestamp(),
+      departureDateTime: tripStart ? tripStart.toISOString() : null,
+      totalFare: totalFare,
+      totalAmountPaid: collectedAmount,
+      cancellationDeduction: deductionAmount,
+      calculatedRefundAmount: calculatedRefundAmount,
+      cancellationPolicyBracket: bracketId,
+      cancellationStatus: "pending",
+      refundStatus: "pending",
       updatedAt: FieldValue.serverTimestamp(),
     };
 
@@ -3014,6 +3534,9 @@ exports.requestCancellation = exports.requestBookingCancellation;
 exports.approveBookingCancellation = onCall(
   {
     region: "us-central1",
+    cors: true,
+    invoker: "public",
+    secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"],
   },
   async (request) => {
     // 1. Authenticate user
@@ -3057,6 +3580,9 @@ exports.approveBookingCancellation = onCall(
 
     if (!bookingSnap.exists) {
       let altQuery = await db.collection("bookings").where("bookingId", "==", cleanBookingId).limit(1).get();
+      if (altQuery.empty) {
+        altQuery = await db.collection("bookings").where("id", "==", cleanBookingId).limit(1).get();
+      }
       if (!altQuery.empty) {
         bookingDocRef = altQuery.docs[0].ref;
         bookingSnap = altQuery.docs[0];
@@ -3084,14 +3610,50 @@ exports.approveBookingCancellation = onCall(
     }
 
     // 4. Calculate Authoritative Refund Policy & Bracket
-    const serverNow = new Date();
+    // Step 1: Trip departure date/time validation (Strict: throw if missing/unparseable, never default to 999)
     const tripStart = parseTripStartDateTimeServer(bookingData);
-    const hoursRemaining = tripStart
-      ? (tripStart.getTime() - serverNow.getTime()) / (1000 * 60 * 60)
-      : 999;
+    if (!tripStart || isNaN(tripStart.getTime())) {
+      throw new HttpsError(
+        "invalid-argument",
+        "Cannot determine authoritative departure date/time for this booking."
+      );
+    }
 
-    let bracketTitle = "Standard cancellation";
-    let deductionRule = "₹0 deducted";
+    // Step 2: Authoritative cancellation request timestamp (Strict: require valid timestamp, never fall back to now)
+    const rawReqTime = bookingData.cancellation?.requestedAt;
+    if (!rawReqTime) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Missing authoritative cancellation request timestamp (cancellation.requestedAt)."
+      );
+    }
+
+    let reqDate = null;
+    if (rawReqTime instanceof Date && !isNaN(rawReqTime.getTime())) {
+      reqDate = rawReqTime;
+    } else if (rawReqTime && typeof rawReqTime.toDate === "function") {
+      reqDate = rawReqTime.toDate();
+    } else if (typeof rawReqTime === "string" || typeof rawReqTime === "number") {
+      const parsed = new Date(rawReqTime);
+      if (!isNaN(parsed.getTime())) {
+        reqDate = parsed;
+      }
+    } else if (rawReqTime && typeof rawReqTime.seconds === "number") {
+      reqDate = new Date(rawReqTime.seconds * 1000);
+    }
+
+    if (!reqDate || isNaN(reqDate.getTime())) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Authoritative cancellation request timestamp (cancellation.requestedAt) is invalid."
+      );
+    }
+
+    const hoursRemaining = (tripStart.getTime() - reqDate.getTime()) / (1000 * 60 * 60);
+
+    let bracketId = "72h_plus";
+    let bracketTitle = "72+ Hours – Full Refund";
+    let deductionRule = "0% deduction (Full Refund)";
     let deductionAmount = 0;
 
     const totalFare = Number(
@@ -3102,55 +3664,158 @@ exports.approveBookingCancellation = onCall(
     );
 
     if (hoursRemaining >= 72) {
-      bracketTitle = "72 hours or more before trip";
-      deductionRule = "Full refund; ₹0 deducted";
+      bracketId = "72h_plus";
+      bracketTitle = "72+ Hours – Full Refund";
+      deductionRule = "0% deduction (Full Refund)";
       deductionAmount = 0;
     } else if (hoursRemaining >= 48) {
-      bracketTitle = "48 to less than 72 hours before trip";
+      bracketId = "48_72h";
+      bracketTitle = "48–72 Hours – ₹200 Deduction";
       deductionRule = "₹200 flat deduction";
       deductionAmount = 200;
     } else if (hoursRemaining >= 24) {
-      bracketTitle = "24 to less than 48 hours before trip";
-      deductionRule = "12.5% of total booking fare deducted";
+      bracketId = "24_48h";
+      bracketTitle = "24–48 Hours – 12.5% Deduction";
+      deductionRule = "12.5% of total booking fare";
       deductionAmount = Math.round(totalFare * 0.125);
     } else if (hoursRemaining >= 12) {
-      bracketTitle = "12 to less than 24 hours before trip";
-      deductionRule = "18.75% of total booking fare deducted";
+      bracketId = "12_24h";
+      bracketTitle = "12–24 Hours – 18.75% Deduction";
+      deductionRule = "18.75% of total booking fare";
       deductionAmount = Math.round(totalFare * 0.1875);
     } else {
-      bracketTitle = "Less than 12 hours before trip";
-      deductionRule = "25% of total booking fare deducted";
+      bracketId = "under_12h";
+      bracketTitle = "Less than 12 Hours – 25% Deduction";
+      deductionRule = "25% of total booking fare";
       deductionAmount = Math.round(totalFare * 0.25);
     }
 
-    // 5. Payment ledger check
-    let collectedAmount = 0;
+    // 5. ATOMIC REFUND LOCK & IDEMPOTENCY CHECK (Atomic create() or retry if previously failed / stale)
+    // Resolve payment ledger and paymentId authoritatively (used in both stale-lock check and main refund path)
     let paymentDocData = null;
+    let paymentVerified = false;
     try {
       const paymentSnap = await db.collection("payments").doc(cleanBookingId).get();
       if (paymentSnap.exists) {
         paymentDocData = paymentSnap.data();
-        if ((paymentDocData.status || "").toLowerCase() === "completed") {
-          collectedAmount = Number(paymentDocData.amount || 0);
+        const pStat = (paymentDocData.status || "").toLowerCase();
+        if (pStat === "completed" || pStat === "paid") {
+          const docAmount = Number(paymentDocData.amount || 0);
+          const docRefunded = Number(
+            paymentDocData.amountRefunded ||
+            paymentDocData.amount_refunded ||
+            paymentDocData.refundAmount ||
+            paymentDocData.refund ||
+            0
+          );
+          collectedAmount = Math.max(0, docAmount - docRefunded);
+          paymentVerified = true;
         }
       }
     } catch (_) {}
 
-    if (collectedAmount === 0) {
-      if ((bookingData.paymentStatus || "").toLowerCase() === "completed" || bookingData.status === "confirmed") {
-        collectedAmount = Number(bookingData.amountPaid || bookingData.advanceAmount || bookingData.advanceFare || 0);
-      }
-    }
+    const resolvedAuthoritativePaymentId =
+      paymentDocData?.razorpayPaymentId ||
+      paymentDocData?.paymentId ||
+      bookingData.paymentId ||
+      bookingData.razorpayPaymentId;
 
-    const rawRefund = collectedAmount - deductionAmount;
-    const finalRefundableAmount = Math.max(0, Math.min(collectedAmount, rawRefund));
-
-    // 6. ATOMIC REFUND LOCK & IDEMPOTENCY CHECK
     const idempotencyLockRef = db.collection("idempotency_locks").doc(`refund_${cleanBookingId}`);
-    const lockSnap = await idempotencyLockRef.get();
-    if (lockSnap.exists) {
-      const lockData = lockSnap.data() || {};
-      if (lockData.status === "completed" || lockData.status === "processing") {
+    const existingLockSnap = await idempotencyLockRef.get();
+    let existingGatewayRefundFromLock = null;
+    let isStaleLockReclaim = false;
+
+    if (existingLockSnap.exists) {
+      const existingLock = existingLockSnap.data() || {};
+      if (existingLock.status === "completed") {
+        throw new HttpsError(
+          "already-exists",
+          "A refund operation is already in progress or completed for this booking."
+        );
+      }
+      if (existingLock.status === "processing") {
+        // Stale-lock recovery: a 'processing' lock older than 10 minutes may be reclaimed,
+        // but only after checking Razorpay for an existing refund for this booking.
+        const lockTimeMs = existingLock.lockedAt?.toMillis ? existingLock.lockedAt.toMillis()
+          : (existingLock.lockedAt?.seconds ? existingLock.lockedAt.seconds * 1000
+          : (existingLock.lockedAt ? new Date(existingLock.lockedAt).getTime() : 0));
+        const lockAgeMs = Date.now() - lockTimeMs;
+        const STALE_LOCK_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
+
+        if (lockTimeMs > 0 && lockAgeMs > STALE_LOCK_TIMEOUT_MS) {
+          // Check Razorpay for existing refund before reclaiming (resolves paymentId same as main path)
+          if (resolvedAuthoritativePaymentId) {
+            const { keyId, keySecret } = getRazorpayConfig();
+            if (keyId && keySecret) {
+              const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+              const expectedReceipt = `cancel_${cleanBookingId}`;
+              try {
+                const listRefundsRes = await fetch(`https://api.razorpay.com/v1/payments/${resolvedAuthoritativePaymentId}/refunds`, {
+                  headers: { Authorization: `Basic ${authHeader}` },
+                });
+                if (listRefundsRes.ok) {
+                  const listData = await listRefundsRes.json();
+                  const items = Array.isArray(listData.items) ? listData.items : (Array.isArray(listData) ? listData : []);
+                  const existingRefund = items.find((r) =>
+                    r.receipt === expectedReceipt ||
+                    r.notes?.bookingId === cleanBookingId ||
+                    r.notes?.booking_id === cleanBookingId
+                  );
+                  if (existingRefund) {
+                    existingGatewayRefundFromLock = existingRefund;
+                  }
+                }
+              } catch (checkErr) {
+                console.warn("SAFE DIAGNOSTIC LOG — Stale-lock Razorpay refund check warning:", checkErr.message);
+              }
+            }
+          }
+
+          // Reclaim stale lock inside an atomic transaction (Requirement 1)
+          await db.runTransaction(async (tx) => {
+            const txLockSnap = await tx.get(idempotencyLockRef);
+            if (!txLockSnap.exists) {
+              throw new HttpsError("failed-precondition", "Lock document disappeared.");
+            }
+            const txLockData = txLockSnap.data() || {};
+            if (txLockData.status !== "processing" && txLockData.status !== "failed") {
+              throw new HttpsError("already-exists", "A refund operation is already in progress or completed.");
+            }
+            tx.update(idempotencyLockRef, {
+              adminId: authUid,
+              status: "processing",
+              lockedAt: FieldValue.serverTimestamp(),
+              reclaimedAt: FieldValue.serverTimestamp(),
+              staleLockAgeMs: lockAgeMs,
+              existingRefundFoundOnReclaim: existingGatewayRefundFromLock ? existingGatewayRefundFromLock.id : null,
+              lastError: null,
+            });
+          });
+          isStaleLockReclaim = true;
+        } else {
+          throw new HttpsError(
+            "already-exists",
+            "A refund operation is already in progress or completed for this booking."
+          );
+        }
+      } else if (existingLock.status === "failed") {
+        await idempotencyLockRef.update({
+          adminId: authUid,
+          status: "processing",
+          lockedAt: FieldValue.serverTimestamp(),
+          retriedAt: FieldValue.serverTimestamp(),
+          lastError: null,
+        });
+      }
+    } else {
+      try {
+        await idempotencyLockRef.create({
+          bookingId: cleanBookingId,
+          adminId: authUid,
+          status: "processing",
+          lockedAt: FieldValue.serverTimestamp(),
+        });
+      } catch (lockErr) {
         throw new HttpsError(
           "already-exists",
           "A refund operation is already in progress or completed for this booking."
@@ -3158,152 +3823,402 @@ exports.approveBookingCancellation = onCall(
       }
     }
 
-    await idempotencyLockRef.set({
-      bookingId: cleanBookingId,
-      adminId: authUid,
-      status: "processing",
-      lockedAt: FieldValue.serverTimestamp(),
-    });
+    // Write initial refund_pending_reconcile record BEFORE calling Razorpay
+    const reconcileDocRef = db.collection("refund_pending_reconcile").doc(cleanBookingId);
+    try {
+      await reconcileDocRef.set({
+        bookingId: cleanBookingId,
+        adminId: authUid,
+        status: "initiating",
+        bracketId,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+    } catch (recErr) {
+      console.warn("SAFE DIAGNOSTIC LOG — reconcile record write warning:", recErr.message);
+    }
 
-    // 7. Execute Razorpay refund if applicable
-    let refundStatus = finalRefundableAmount > 0 ? "processing" : "not_applicable";
-    let gatewayRefundId = null;
-    const paymentId = paymentDocData?.razorpayPaymentId || bookingData.paymentId || bookingData.razorpayPaymentId;
+    // Wrap everything after lock creation in try/catch to maintain consistent lock/reconcile states
+    try {
+      // Requirement 1: Accept 'cancellation_processing' in the precondition when reclaiming a stale lock
+      await db.runTransaction(async (transaction) => {
+        const verifySnap = await transaction.get(bookingDocRef);
+        if (!verifySnap.exists) {
+          throw new HttpsError("not-found", "Booking record not found.");
+        }
+        const verifyData = verifySnap.data() || {};
+        const isPreconditionMet = isStaleLockReclaim
+          ? (verifyData.status === "cancellation_requested" || verifyData.status === "cancellation_processing")
+          : (verifyData.status === "cancellation_requested");
 
-    if (finalRefundableAmount > 0 && paymentId) {
+        if (!isPreconditionMet) {
+          throw new HttpsError(
+            "failed-precondition",
+            `Cannot approve cancellation: booking status is "${verifyData.status}". Expected ${isStaleLockReclaim ? '"cancellation_requested" or "cancellation_processing"' : '"cancellation_requested"'}.`
+          );
+        }
+        transaction.update(bookingDocRef, {
+          status: "cancellation_processing",
+          bookingStatus: "cancellation_processing",
+          cancellationProcessingAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      });
+
+      // 6. Payment ledger check (Determine collected amount reliably from server payments doc or Razorpay API ONLY)
+      let collectedAmount = 0;
+      let paymentDocData = null;
+      let paymentVerified = false;
+
       try {
+        const paymentSnap = await db.collection("payments").doc(cleanBookingId).get();
+        if (paymentSnap.exists) {
+          paymentDocData = paymentSnap.data();
+          const pStat = (paymentDocData.status || "").toLowerCase();
+          if (pStat === "completed" || pStat === "paid") {
+            const docAmount = Number(paymentDocData.amount || 0);
+            const docRefunded = Number(
+              paymentDocData.amountRefunded ||
+              paymentDocData.amount_refunded ||
+              paymentDocData.refundAmount ||
+              paymentDocData.refund ||
+              0
+            );
+            collectedAmount = Math.max(0, docAmount - docRefunded);
+            paymentVerified = true;
+          }
+        }
+      } catch (_) {}
+
+      const paymentId = paymentDocData?.razorpayPaymentId || paymentDocData?.paymentId || bookingData.paymentId || bookingData.razorpayPaymentId;
+
+      // Check authoritative Razorpay payment entity if not verified via payment doc
+      if (paymentId && !paymentVerified) {
+        const { keyId, keySecret } = getRazorpayConfig();
+        if (!keyId || !keySecret) {
+          throw new HttpsError(
+            "failed-precondition",
+            `A payment ID (${paymentId}) exists on this booking, but payment gateway credentials are not configured to verify payment authenticity.`
+          );
+        }
+
+        const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+        let payRes;
+        try {
+          payRes = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}`, {
+            headers: { Authorization: `Basic ${authHeader}` },
+          });
+        } catch (fetchErr) {
+          throw new HttpsError(
+            "unavailable",
+            `Failed to communicate with Razorpay to verify payment ${paymentId}: ${fetchErr.message}`
+          );
+        }
+
+        if (!payRes.ok) {
+          throw new HttpsError(
+            "unavailable",
+            `Razorpay payment lookup returned HTTP ${payRes.status} for payment ${paymentId}. Cannot safely approve cancellation.`
+          );
+        }
+
+        const payJson = await payRes.json();
+        if (payJson.status !== "captured") {
+          throw new HttpsError(
+            "failed-precondition",
+            `Payment ${paymentId} has status "${payJson.status}", expected "captured". Cannot approve cancellation with refund.`
+          );
+        }
+
+        const capturedAmount = Number(payJson.amount || 0);
+        const refundedAmount = Number(payJson.amount_refunded || 0);
+        collectedAmount = Math.max(0, (capturedAmount - refundedAmount) / 100);
+        paymentVerified = true;
+      }
+
+      // Authoritative refund amount: refund = max(0, min(collectedAmount, collectedAmount - deduction))
+      // If no verified payment exists (collectedAmount == 0), refund is strictly 0 and gateway call is skipped.
+      const rawRefund = collectedAmount - deductionAmount;
+      const finalRefundableAmount = Math.max(0, Math.min(collectedAmount, rawRefund));
+
+      // 7. Execute Razorpay refund if applicable (check existing refunds first)
+      let refundStatus = finalRefundableAmount > 0 ? "processing" : "not_applicable";
+      let gatewayRefundId = null;
+
+      if (existingGatewayRefundFromLock) {
+        gatewayRefundId = existingGatewayRefundFromLock.id;
+        refundStatus = existingGatewayRefundFromLock.status === "failed" ? "pending_manual_review" : "completed";
+      }
+
+      if (finalRefundableAmount > 0 && paymentId && !gatewayRefundId) {
         const { keyId, keySecret } = getRazorpayConfig();
         if (keyId && keySecret) {
           const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
-          const refundResponse = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}/refund`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "Authorization": `Basic ${authHeader}`,
-            },
-            body: JSON.stringify({
-              amount: Math.round(finalRefundableAmount * 100),
-              receipt: `cancel_${cleanBookingId}`,
-              notes: {
-                bookingId: cleanBookingId,
-                adminId: authUid,
-                action: "admin_approved_cancellation",
-              },
-            }),
-          });
+          const expectedReceipt = `cancel_${cleanBookingId}`;
 
-          if (refundResponse.ok) {
-            const refundResJson = await refundResponse.json();
-            gatewayRefundId = refundResJson.id;
-            refundStatus = "completed";
-          } else {
-            refundStatus = "pending_manual_review";
+          // Check GET /v1/payments/{paymentId}/refunds for existing refund for this booking
+          try {
+            const listRefundsRes = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}/refunds`, {
+              headers: { Authorization: `Basic ${authHeader}` },
+            });
+            if (listRefundsRes.ok) {
+              const listData = await listRefundsRes.json();
+              const items = Array.isArray(listData.items) ? listData.items : (Array.isArray(listData) ? listData : []);
+              const existingRefund = items.find((r) =>
+                r.receipt === expectedReceipt ||
+                r.notes?.bookingId === cleanBookingId ||
+                r.notes?.booking_id === cleanBookingId
+              );
+              if (existingRefund) {
+                gatewayRefundId = existingRefund.id;
+                refundStatus = existingRefund.status === "failed" ? "pending_manual_review" : "completed";
+                safeStructuredLog("EXISTING_GATEWAY_REFUND_REUSED", `corr_reuse_${cleanBookingId}_${Date.now()}`, {
+                  bookingId: cleanBookingId,
+                  refundId: gatewayRefundId,
+                  status: existingRefund.status,
+                });
+              }
+            }
+          } catch (listErr) {
+            console.warn("SAFE DIAGNOSTIC LOG — Check existing refunds warning:", listErr.message);
+          }
+
+          // If no existing refund found, initiate POST /v1/payments/{paymentId}/refund
+          if (!gatewayRefundId) {
+            try {
+              const refundResponse = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}/refund`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Basic ${authHeader}`,
+                },
+                body: JSON.stringify({
+                  amount: Math.round(finalRefundableAmount * 100),
+                  receipt: expectedReceipt,
+                  notes: {
+                    bookingId: cleanBookingId,
+                    adminId: authUid,
+                    action: "admin_approved_cancellation",
+                  },
+                }),
+              });
+
+              if (refundResponse.ok) {
+                const refundResJson = await refundResponse.json();
+                gatewayRefundId = refundResJson.id;
+                refundStatus = "completed";
+              } else {
+                refundStatus = "pending_manual_review";
+              }
+            } catch (err) {
+              console.warn("SAFE DIAGNOSTIC LOG — Razorpay refund exception during approval:", err.message);
+              refundStatus = "pending_manual_review";
+            }
           }
         }
-      } catch (err) {
-        console.warn("SAFE DIAGNOSTIC LOG — Razorpay refund exception during approval:", err.message);
-        refundStatus = "pending_manual_review";
       }
-    }
 
-    // 7. Update Firestore document
-    const approvePayload = {
-      status: "cancelled",
-      bookingStatus: "cancelled",
-      isCancelled: true,
-      cancelled: true,
-      cancelledAt: FieldValue.serverTimestamp(),
-      cancelledBy: authUid,
-      "cancellation.status": "approved",
-      "cancellation.reviewedAt": FieldValue.serverTimestamp(),
-      "cancellation.reviewedBy": authUid,
-      refund: finalRefundableAmount,
-      refundAmount: finalRefundableAmount,
-      refundStatus,
-      deductionAmount,
-      deductionReason: `${bracketTitle}: ${deductionRule}`,
-      updatedAt: FieldValue.serverTimestamp(),
-    };
+      // Requirement 2: Write the gateway refund id to the reconcile record immediately after the refund call
+      if (gatewayRefundId) {
+        try {
+          await reconcileDocRef.set({
+            gatewayRefundId: gatewayRefundId,
+            refundStatus: refundStatus,
+            refundAmount: finalRefundableAmount,
+            refundInitiatedAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+        } catch (recWriteErr) {
+          console.warn("SAFE DIAGNOSTIC LOG — Warning updating reconcile record with gatewayRefundId:", recWriteErr.message);
+        }
+      }
 
-    if (gatewayRefundId) {
-      approvePayload.refundId = gatewayRefundId;
-      approvePayload.refundedAt = FieldValue.serverTimestamp();
-    }
+      // 8. Update Firestore document (Preserve reason, requester, request timestamp, and remarks)
+      const cancellationReason = bookingData.cancellation?.reason || bookingData.cancellationReason || bookingData.reason || "";
+      const cancellationDetails = bookingData.cancellation?.details || bookingData.cancellationDetails || bookingData.details || "";
+      const cancellationRequestedAt = bookingData.cancellation?.requestedAt || bookingData.cancellationRequestedAt || bookingData.createdAt || FieldValue.serverTimestamp();
+      const cancellationRequestedBy = bookingData.cancellation?.requestedBy || bookingData.cancellationRequestedBy || bookingData.userId || null;
+      const adminRemarks = String(reqData.adminRemarks || reqData.remarks || "").trim();
 
-    await bookingDocRef.update(approvePayload);
+      const approvePayload = {
+        status: "cancelled",
+        bookingStatus: "cancelled",
+        isCancelled: true,
+        cancelled: true,
+        cancelledAt: FieldValue.serverTimestamp(),
+        cancelledBy: authUid,
+        cancellationStatus: "approved",
+        "cancellation.status": "approved",
+        "cancellation.reviewedAt": FieldValue.serverTimestamp(),
+        "cancellation.reviewedBy": authUid,
+        "cancellation.reason": cancellationReason,
+        "cancellation.details": cancellationDetails,
+        "cancellation.requestedAt": cancellationRequestedAt,
+        "cancellation.requestedBy": cancellationRequestedBy,
+        "cancellation.refundAmount": finalRefundableAmount,
+        "cancellation.refundStatus": refundStatus,
+        "cancellation.deductionAmount": deductionAmount,
+        "cancellation.deductionReason": `${bracketTitle}: ${deductionRule}`,
+        refund: finalRefundableAmount,
+        refundAmount: finalRefundableAmount,
+        calculatedRefundAmount: finalRefundableAmount,
+        cancellationDeduction: deductionAmount,
+        cancellationPolicyBracket: bracketId,
+        totalAmountPaid: collectedAmount,
+        cancellationReason: cancellationReason,
+        cancellationDescription: cancellationDetails,
+        refundStatus,
+        deductionAmount,
+        deductionReason: `${bracketTitle}: ${deductionRule}`,
+        razorpayRefundId: gatewayRefundId || null,
+        refundProcessedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      };
 
-    // Update payment document if exists
-    if (paymentDocData) {
+      if (adminRemarks) {
+        approvePayload["cancellation.adminRemarks"] = adminRemarks;
+      }
+
+      if (gatewayRefundId) {
+        approvePayload["cancellation.refundId"] = gatewayRefundId;
+        approvePayload.refundId = gatewayRefundId;
+        approvePayload.refundedAt = FieldValue.serverTimestamp();
+      }
+
+      // Requirement 2: Verify booking status inside transaction before committing final cancellation
+      await db.runTransaction(async (transaction) => {
+        const verifySnap = await transaction.get(bookingDocRef);
+        if (!verifySnap.exists) {
+          throw new HttpsError("not-found", "Booking record no longer exists.");
+        }
+        const verifyData = verifySnap.data() || {};
+        if (verifyData.status !== "cancellation_processing") {
+          throw new HttpsError(
+            "failed-precondition",
+            `Cannot approve cancellation: booking status changed to "${verifyData.status}". Expected "cancellation_processing".`
+          );
+        }
+        transaction.update(bookingDocRef, approvePayload);
+      });
+
+      // Update payment document if exists
+      if (paymentDocData) {
+        try {
+          await db.collection("payments").doc(cleanBookingId).set({
+            status: "cancelled",
+            bookingStatus: "cancelled",
+            isCancelled: true,
+            refundStatus,
+            refund: finalRefundableAmount,
+            refundAmount: finalRefundableAmount,
+            deductionAmount,
+            updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+        } catch (_) {}
+      }
+
+      // 9. Update idempotency lock & reconcile record to 'completed'
       try {
-        await db.collection("payments").doc(cleanBookingId).set({
-          status: "cancelled",
-          bookingStatus: "cancelled",
-          isCancelled: true,
+        await idempotencyLockRef.update({
+          status: "completed",
+          refundId: gatewayRefundId || null,
+          completedAt: FieldValue.serverTimestamp(),
+        });
+      } catch (_) {}
+
+      try {
+        await reconcileDocRef.update({
+          status: "completed",
+          refundAmount: finalRefundableAmount,
+          collectedAmount,
+          deductionAmount,
           refundStatus,
-          refund: finalRefundableAmount,
+          refundId: gatewayRefundId || null,
+          completedAt: FieldValue.serverTimestamp(),
+        });
+      } catch (_) {}
+
+      // 10. Write immutable administrative audit log
+      try {
+        await db.collection("admin_audit_logs").add({
+          adminUid: authUid,
+          adminEmail: request.auth.token?.email || "",
+          action: "APPROVE_CANCELLATION",
+          bookingId: cleanBookingId,
+          previousStatus: bookingData.status || "confirmed",
+          newStatus: "cancelled",
           refundAmount: finalRefundableAmount,
           deductionAmount,
-          updatedAt: FieldValue.serverTimestamp(),
-        }, { merge: true });
-      } catch (_) {}
-    }
+          refundStatus,
+          refundId: gatewayRefundId || null,
+          timestamp: FieldValue.serverTimestamp(),
+          customerUid: bookingData.userId || bookingData.uid || null,
+        });
+      } catch (auditErr) {
+        console.warn("SAFE DIAGNOSTIC LOG — Admin audit log write warning:", auditErr?.message);
+      }
 
-    // 8. Write immutable administrative audit log
-    try {
-      await idempotencyLockRef.update({
-        status: "completed",
-        refundId: gatewayRefundId || null,
-        completedAt: FieldValue.serverTimestamp(),
-      });
-    } catch (_) {}
-
-    try {
-      await db.collection("admin_audit_logs").add({
-        adminUid: authUid,
-        adminEmail: request.auth.token?.email || "",
-        action: "APPROVE_CANCELLATION",
+      safeStructuredLog("BOOKING_CANCELLATION_APPROVED", `corr_apprvcncl_${cleanBookingId}_${Date.now()}`, {
         bookingId: cleanBookingId,
-        previousStatus: bookingData.status || "confirmed",
-        newStatus: "cancelled",
+        adminId: authUid,
+        refundAmount: finalRefundableAmount,
+        refundStatus,
+      });
+
+      // Notify customer
+      await createServerNotification(bookingData.userId || bookingData.uid, {
+        bookingId: cleanBookingId,
+        title: "Cancellation Approved",
+        message: finalRefundableAmount > 0
+          ? `Your cancellation request for #${cleanBookingId.slice(-6).toUpperCase()} has been approved. Refund of ₹${finalRefundableAmount.toLocaleString("en-IN")} is being processed.`
+          : `Your cancellation request for #${cleanBookingId.slice(-6).toUpperCase()} has been approved.`,
+        type: "booking_cancelled",
+        actionUrl: `/bookings/${cleanBookingId}`,
+      });
+
+      return {
+        success: true,
+        bookingId: cleanBookingId,
+        status: "cancelled",
+        cancellationStatus: "approved",
         refundAmount: finalRefundableAmount,
         deductionAmount,
         refundStatus,
-        refundId: gatewayRefundId || null,
-        timestamp: FieldValue.serverTimestamp(),
-        customerUid: bookingData.userId || bookingData.uid || null,
-      });
-    } catch (auditErr) {
-      console.warn("SAFE DIAGNOSTIC LOG — Admin audit log write warning:", auditErr?.message);
+        message: "Cancellation request approved successfully.",
+      };
+    } catch (executionErr) {
+      // Reset booking status back to 'cancellation_requested' if left in 'cancellation_processing' so retry is possible
+      try {
+        const checkSnap = await bookingDocRef.get();
+        if (checkSnap.exists && checkSnap.data()?.status === "cancellation_processing") {
+          await bookingDocRef.update({
+            status: "cancellation_requested",
+            bookingStatus: "cancellation_requested",
+            cancellationProcessingError: executionErr.message || String(executionErr),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        }
+      } catch (_) {}
+
+      // Mark lock as 'failed' so retry is possible and state is clear
+      try {
+        await idempotencyLockRef.set({
+          status: "failed",
+          error: executionErr.message || String(executionErr),
+          failedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+      } catch (_) {}
+
+      // Mark reconcile record as 'failed' with error
+      try {
+        await reconcileDocRef.set({
+          status: "failed",
+          error: executionErr.message || String(executionErr),
+          failedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+      } catch (_) {}
+
+      throw executionErr;
     }
-
-    safeStructuredLog("BOOKING_CANCELLATION_APPROVED", `corr_apprvcncl_${cleanBookingId}_${Date.now()}`, {
-      bookingId: cleanBookingId,
-      adminId: authUid,
-      refundAmount: finalRefundableAmount,
-      refundStatus,
-    });
-
-    // Notify customer
-    await createServerNotification(bookingData.userId || bookingData.uid, {
-      bookingId: cleanBookingId,
-      title: "Cancellation Approved",
-      message: finalRefundableAmount > 0
-        ? `Your cancellation request for #${cleanBookingId.slice(-6).toUpperCase()} has been approved. Refund of ₹${finalRefundableAmount.toLocaleString("en-IN")} is being processed.`
-        : `Your cancellation request for #${cleanBookingId.slice(-6).toUpperCase()} has been approved.`,
-      type: "booking_cancelled",
-      actionUrl: `/bookings/${cleanBookingId}`,
-    });
-
-    return {
-      success: true,
-      bookingId: cleanBookingId,
-      status: "cancelled",
-      cancellationStatus: "approved",
-      refundAmount: finalRefundableAmount,
-      deductionAmount,
-      refundStatus,
-      message: "Cancellation request approved successfully.",
-    };
   }
 );
 
@@ -3318,6 +4233,8 @@ exports.approveBookingCancellation = onCall(
 exports.rejectBookingCancellation = onCall(
   {
     region: "us-central1",
+    cors: true,
+    invoker: "public",
   },
   async (request) => {
     // 1. Authenticate user
@@ -3370,6 +4287,9 @@ exports.rejectBookingCancellation = onCall(
 
     if (!bookingSnap.exists) {
       let altQuery = await db.collection("bookings").where("bookingId", "==", cleanBookingId).limit(1).get();
+      if (altQuery.empty) {
+        altQuery = await db.collection("bookings").where("id", "==", cleanBookingId).limit(1).get();
+      }
       if (!altQuery.empty) {
         bookingDocRef = altQuery.docs[0].ref;
         bookingSnap = altQuery.docs[0];
@@ -3391,18 +4311,31 @@ exports.rejectBookingCancellation = onCall(
       );
     }
 
-    // 5. Restore previous valid status
-    const previousStatus = bookingData.previousStatus || "confirmed";
+    // 5. Restore actual previous booking status safely (never cancellation_requested or cancelled)
+    let previousStatus = bookingData.previousStatus || "confirmed";
+    if (previousStatus === "cancellation_requested" || previousStatus === "cancelled") {
+      previousStatus = "confirmed";
+    }
+
+    const cancellationReason = bookingData.cancellation?.reason || bookingData.cancellationReason || bookingData.reason || "";
+    const cancellationDetails = bookingData.cancellation?.details || bookingData.cancellationDetails || bookingData.details || "";
+    const cancellationRequestedAt = bookingData.cancellation?.requestedAt || bookingData.cancellationRequestedAt || bookingData.createdAt || FieldValue.serverTimestamp();
+    const cancellationRequestedBy = bookingData.cancellation?.requestedBy || bookingData.cancellationRequestedBy || bookingData.userId || null;
 
     const rejectPayload = {
       status: previousStatus,
       bookingStatus: previousStatus,
       isCancelled: false,
       cancelled: false,
+      cancellationStatus: "rejected",
       "cancellation.status": "rejected",
       "cancellation.reviewedAt": FieldValue.serverTimestamp(),
       "cancellation.reviewedBy": authUid,
       "cancellation.adminRemarks": remarks,
+      "cancellation.reason": cancellationReason,
+      "cancellation.details": cancellationDetails,
+      "cancellation.requestedAt": cancellationRequestedAt,
+      "cancellation.requestedBy": cancellationRequestedBy,
       updatedAt: FieldValue.serverTimestamp(),
     };
 
@@ -3725,10 +4658,23 @@ exports.fixMissingUserFields = onCall(
   },
   async (request) => {
     // Require authentication
-    if (!request.auth) {
+    if (!request.auth || !request.auth.uid) {
       throw new HttpsError(
         "unauthenticated",
         "Must be logged in"
+      );
+    }
+
+    // Authoritative Admin Verification: Custom Claims ONLY
+    const isAdmin = request.auth.token?.admin === true || request.auth.token?.role === "admin";
+    if (!isAdmin) {
+      safeStructuredLog("UNAUTHORIZED_ADMIN_ACTION_BLOCKED", `corr_unauth_fix_${request.auth.uid}_${Date.now()}`, {
+        authUid: request.auth.uid,
+        action: "fixMissingUserFields",
+      });
+      throw new HttpsError(
+        "permission-denied",
+        "PERMISSION_DENIED: Authoritative administrator custom claims ('admin': true or 'role': 'admin') required."
       );
     }
 
@@ -4122,3 +5068,5 @@ exports.webchatwithzenera = onCall(
     };
   }
 );
+
+// Functions exported above are authoritative Cloud Functions endpoints.

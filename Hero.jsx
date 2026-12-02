@@ -8,12 +8,54 @@ const VIDEO_SOURCES = [
 ];
 
 export default function Hero() {
-  const [videoSrc, setVideoSrc] = useState(VIDEO_SOURCES[0]);
+  const [videoSrc, setVideoSrc] = useState(null); // Deferred: null initially to prevent download on initial page load
   const [videoSourceIdx, setVideoSourceIdx] = useState(0);
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
   const [videoError, setVideoError] = useState(false);
+  const [shouldLoadVideo, setShouldLoadVideo] = useState(false);
 
+  const heroSectionRef = useRef(null);
   const videoRef = useRef(null);
+
+  // Intersection Observer to lazy load and play/pause video based on viewport visibility
+  useEffect(() => {
+    const el = heroSectionRef.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry.isIntersecting) {
+          // Hero is entering / inside viewport: trigger video loading & playback
+          setShouldLoadVideo(true);
+          const video = videoRef.current;
+          if (video && video.paused && videoSrc) {
+            video.play().catch(() => {});
+          }
+        } else {
+          // Hero scrolled sufficiently far outside viewport: pause video to save CPU/battery
+          const video = videoRef.current;
+          if (video && !video.paused) {
+            video.pause();
+          }
+        }
+      },
+      {
+        rootMargin: "200px 0px", // Preload slightly before appearing
+        threshold: 0.05,
+      }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [videoSrc]);
+
+  // Assign video source only once triggered
+  useEffect(() => {
+    if (shouldLoadVideo && !videoSrc) {
+      setVideoSrc(VIDEO_SOURCES[videoSourceIdx]);
+    }
+  }, [shouldLoadVideo, videoSrc, videoSourceIdx]);
 
   // Try fallback video candidates if primary name is not found
   const handleVideoError = () => {
@@ -26,10 +68,10 @@ export default function Hero() {
     }
   };
 
-  // Autoplay handler
+  // Autoplay handler when videoSrc is assigned
   useEffect(() => {
     const video = videoRef.current;
-    if (video) {
+    if (video && videoSrc) {
       const playPromise = video.play();
       if (playPromise !== undefined) {
         playPromise
@@ -52,9 +94,9 @@ export default function Hero() {
   };
 
   return (
-    <section className="relative w-full h-screen min-h-screen overflow-hidden flex flex-col justify-between bg-[#07111F]">
+    <section ref={heroSectionRef} className="relative w-full h-screen min-h-screen overflow-hidden flex flex-col justify-between bg-[#07111F]">
       
-      {/* 1. Raw Video Background Layer — Pure 100% Native Video without Zoom, Blur, or Darkening Overlays */}
+      {/* 1. Raw Video Background Layer — Deferred & Lazy Loaded */}
       <div className="absolute inset-0 w-full h-full overflow-hidden z-0 pointer-events-none">
         
         {/* Scenic Background Fallback Image (shown only if video fails to load) */}
@@ -67,15 +109,16 @@ export default function Hero() {
           />
         )}
 
-        {/* Continuous Video Element — Pure Raw Video as in public folder */}
+        {/* Continuous Video Element — Lazy Loaded with preload="none" */}
         <video
           ref={videoRef}
-          src={videoSrc}
+          src={videoSrc || undefined}
+          data-src={VIDEO_SOURCES[0]}
           muted
-          autoPlay
+          autoPlay={false}
           loop
           playsInline
-          preload="auto"
+          preload="none"
           onPlaying={() => {
             setIsVideoPlaying(true);
             setVideoError(false);
@@ -123,9 +166,8 @@ export default function Hero() {
             className="flex items-center gap-3.5 flex-wrap pt-2"
           >
             {/* Primary CTA: Book Your Trip */}
-            <button
-              type="button"
-              onClick={() => scrollToSection("book-trip")}
+            <Link
+              to="/book"
               className="inline-flex items-center gap-2.5 px-6 sm:px-7 py-3.5 rounded-xl bg-orange hover:bg-orangeLight active:scale-[0.99] text-white font-semibold text-sm transition-all duration-150 shadow-md shadow-orange/25 cursor-pointer group"
             >
               <span>Book Your Trip</span>
@@ -141,7 +183,7 @@ export default function Hero() {
                 <path d="M5 12h14" />
                 <path d="m12 5 7 7-7 7" />
               </svg>
-            </button>
+            </Link>
 
             {/* Secondary CTA: Popular Destinations */}
             <button
@@ -170,9 +212,9 @@ export default function Hero() {
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full pb-5 sm:pb-7 flex items-center justify-end">
         <button
           type="button"
-          onClick={() => scrollToSection("book-trip")}
+          onClick={() => scrollToSection("destinations")}
           className="flex items-center gap-2 text-white/80 hover:text-white text-xs sm:text-sm font-semibold transition-all duration-200 group cursor-pointer"
-          aria-label="Scroll down to book trip"
+          aria-label="Scroll down to destinations"
         >
           <span>Explore More</span>
           <motion.span

@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import DestinationImage from "../common/DestinationImage.jsx";
 import { DESTINATIONS } from "../../data/destinations.js";
 import { isSameLocation } from "../../services/routeValidation.service.ts";
+import { searchPlaces, POPULAR_DESTINATIONS } from "../../services/places.service.js";
 import InlineCustomStopInput from "./InlineCustomStopInput.jsx";
 import CustomDatePicker from "../common/CustomDatePicker.jsx";
 import CustomTimePicker from "../common/CustomTimePicker.jsx";
@@ -59,9 +60,17 @@ export default function FleetJourneyBuilder({
   onClearAllStops,
   showFleetGallery = false,
   onToggleFleetGallery,
+  hasHomepageSelectedFleet = false,
+  // Live distance and route props
+  totalDistanceKm = 0,
+  legs = [],
+  isCalculatingDistance = false,
+  distanceError = "",
+  onRetryCalculateDistance,
 }) {
   // Modal & inline states
   const [isPrimaryModalOpen, setIsPrimaryModalOpen] = useState(false);
+  const [modalSearchQuery, setModalSearchQuery] = useState("");
   const [isAddingInlineStop, setIsAddingInlineStop] = useState(false);
   const [isDragOverZone, setIsDragOverZone] = useState(false);
   const [draggedItemIndex, setDraggedItemIndex] = useState(null);
@@ -72,12 +81,38 @@ export default function FleetJourneyBuilder({
   const [stopSearchQuery, setStopSearchQuery] = useState("");
   const [stopCategoryFilter, setStopCategoryFilter] = useState("all");
 
-  // Destination dropdown state
+  // Destination dropdown state & live autocomplete suggestions
   const [isDestDropdownOpen, setIsDestDropdownOpen] = useState(false);
   const [destSearchQuery, setDestSearchQuery] = useState("");
+  const [destSuggestions, setDestSuggestions] = useState(POPULAR_DESTINATIONS);
+  const [isSearchingDest, setIsSearchingDest] = useState(false);
   const [destError, setDestError] = useState("");
   const destDropdownRef = useRef(null);
   const destSearchInputRef = useRef(null);
+  const destDebounceRef = useRef(null);
+
+  // Live Places Search for Destinations
+  useEffect(() => {
+    if (!isDestDropdownOpen) return;
+    const q = destSearchQuery.trim();
+
+    if (destDebounceRef.current) clearTimeout(destDebounceRef.current);
+    destDebounceRef.current = setTimeout(async () => {
+      setIsSearchingDest(true);
+      try {
+        const results = await searchPlaces(q, { isPickup: false });
+        setDestSuggestions(results);
+      } catch (err) {
+        console.warn("Destination search error:", err);
+      } finally {
+        setIsSearchingDest(false);
+      }
+    }, 150);
+
+    return () => {
+      if (destDebounceRef.current) clearTimeout(destDebounceRef.current);
+    };
+  }, [destSearchQuery, isDestDropdownOpen]);
 
   // Fleet dropdown state
   const [isFleetDropdownOpen, setIsFleetDropdownOpen] = useState(false);
@@ -246,7 +281,8 @@ export default function FleetJourneyBuilder({
 
   const handleSelectDestination = (dest) => {
     setDestError("");
-    if (pickupLocation && isSameLocation(dest, pickupLocation)) {
+    const destName = typeof dest === "object" ? dest.name : String(dest);
+    if (pickupLocation && isSameLocation(destName, pickupLocation)) {
       setDestError(
         `Destination cannot be the same as pickup origin (${pickupLocation.split(",")[0]}).`
       );
@@ -254,7 +290,7 @@ export default function FleetJourneyBuilder({
     }
 
     if (onChangeDestination) {
-      onChangeDestination(dest.id || dest);
+      onChangeDestination(dest);
     }
     setIsDestDropdownOpen(false);
     setDestSearchQuery("");
@@ -367,6 +403,7 @@ export default function FleetJourneyBuilder({
     }
   };
 
+  // Show all available fleet models from Firestore/service
   const fleetItems = fleets.length > 0 ? fleets : [selectedVehicle].filter(Boolean);
 
   return (
@@ -576,11 +613,18 @@ export default function FleetJourneyBuilder({
                     </div>
                   )}
                   <div className="min-w-0 flex-1 overflow-hidden">
-                    <strong className="font-heading font-bold text-xs sm:text-sm text-charcoal dark:text-white truncate block">
-                      {destination.name}, {destination.state}
-                    </strong>
+                    <div className="flex items-center gap-1.5">
+                      <strong className="font-heading font-bold text-xs sm:text-sm text-charcoal dark:text-white truncate block">
+                        {destination.name}{destination.state ? `, ${destination.state}` : ""}
+                      </strong>
+                      {destination.isCustom && (
+                        <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-orange/15 text-orange shrink-0">
+                          Custom
+                        </span>
+                      )}
+                    </div>
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
-                      {destination.duration} · {destination.distance}
+                      {isCalculatingDistance ? "Calculating road distance..." : totalDistanceKm ? `${totalDistanceKm} km road distance` : destination.distance || "Distance calculated dynamically"}
                     </span>
                   </div>
                 </>
@@ -591,10 +635,10 @@ export default function FleetJourneyBuilder({
                   </div>
                   <div className="min-w-0 flex-1">
                     <span className="text-xs sm:text-sm text-slate-400 dark:text-slate-500 font-medium">
-                      Choose your destination
+                      Choose or type any destination
                     </span>
                     <span className="text-[10px] text-orange font-semibold block">
-                      Click to select from 14+ outstation getaways
+                      Search any city, town, attraction, or enter custom place
                     </span>
                   </div>
                 </>
@@ -627,7 +671,7 @@ export default function FleetJourneyBuilder({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.98 }}
                 transition={{ duration: 0.15, ease: "easeOut" }}
-                className="absolute top-full mt-2 left-0 right-0 z-50 p-3 bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] rounded-2xl shadow-2xl max-h-[360px] flex flex-col space-y-2.5 overflow-hidden"
+                className="absolute top-full mt-2 left-0 right-0 z-50 p-3 bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] rounded-2xl shadow-2xl max-h-[380px] flex flex-col space-y-2.5 overflow-hidden"
               >
                 {/* Search Box */}
                 <div className="relative shrink-0">
@@ -639,7 +683,7 @@ export default function FleetJourneyBuilder({
                       setDestSearchQuery(e.target.value);
                       setDestError("");
                     }}
-                    placeholder="Search destination (e.g. Coorg, Ooty, Hampi)..."
+                    placeholder="Type ANY destination (e.g. Coorg, Chennai, Kochi, Taj West End)..."
                     className="w-full pl-8 pr-7 py-2 rounded-xl bg-[#F5F7FA] dark:bg-[#07111F] border border-[#E2E8F0] dark:border-[#1E2E42] text-xs font-semibold text-charcoal dark:text-white placeholder-slate-400 focus:outline-none focus:border-orange focus:ring-1 focus:ring-orange"
                   />
                   <svg
@@ -673,18 +717,26 @@ export default function FleetJourneyBuilder({
 
                 {/* Destinations Scrollable Options */}
                 <div className="flex-1 overflow-y-auto space-y-1.5 pr-0.5 scrollbar-thin">
-                  {filteredAllDestinations.length > 0 ? (
-                    filteredAllDestinations.map((dest) => {
-                      const isSelected = destination?.id === dest.id;
-                      const isSameAsOrigin = pickupLocation && isSameLocation(dest, pickupLocation);
+                  {isSearchingDest ? (
+                    <div className="py-6 flex flex-col items-center justify-center space-y-2 text-slate-400">
+                      <div className="w-5 h-5 border-2 border-orange border-t-transparent rounded-full animate-spin" />
+                      <span className="text-xs">Searching locations across India...</span>
+                    </div>
+                  ) : destSuggestions.length > 0 ? (
+                    destSuggestions.map((dest, idx) => {
+                      const isSelected =
+                        destination?.id === dest.id ||
+                        destination?.name?.toLowerCase() === dest.name?.toLowerCase();
+                      const isSameAsOrigin = pickupLocation && isSameLocation(dest.name, pickupLocation);
+                      const isCurated = Boolean(dest.isCurated || dest.raw);
 
                       return (
                         <button
-                          key={dest.id}
+                          key={dest.id || idx}
                           type="button"
                           disabled={isSameAsOrigin}
-                          onClick={() => handleSelectDestination(dest)}
-                          className={`w-full text-left p-2 rounded-xl flex items-center justify-between gap-2.5 transition-all cursor-pointer ${
+                          onClick={() => handleSelectDestination(dest.raw || dest)}
+                          className={`w-full text-left p-2.5 rounded-xl flex items-center justify-between gap-2.5 transition-all cursor-pointer ${
                             isSameAsOrigin
                               ? "opacity-40 border border-dashed border-rose-300 dark:border-rose-900 bg-rose-50/20 cursor-not-allowed"
                               : isSelected
@@ -693,32 +745,44 @@ export default function FleetJourneyBuilder({
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0 bg-slate-900 border border-slate-200 dark:border-white/10">
-                              <DestinationImage
-                                src={dest.image}
-                                alt={dest.name}
-                                aspectRatio="aspect-square"
-                              />
-                            </div>
-                            <div className="min-w-0">
+                            {isCurated && (dest.image || dest.raw?.image) ? (
+                              <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0 bg-slate-900 border border-slate-200 dark:border-white/10">
+                                <DestinationImage
+                                  src={dest.image || dest.raw?.image}
+                                  alt={dest.name}
+                                  aspectRatio="aspect-square"
+                                />
+                              </div>
+                            ) : (
+                              <div className="w-8 h-8 rounded-lg bg-orange/10 text-orange dark:bg-orange/20 flex items-center justify-center text-sm shrink-0">
+                                {dest.icon || "📍"}
+                              </div>
+                            )}
+
+                            <div className="min-w-0 flex-1">
                               <strong className="font-heading font-bold text-xs truncate block">
                                 {dest.name}
                               </strong>
                               <span className="text-[10px] text-slate-400 block truncate">
-                                {dest.state} · {dest.distance || ""}
+                                {dest.detail || dest.state || "Custom Location"}
                               </span>
                             </div>
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0">
+                            {isCurated && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                Curated
+                              </span>
+                            )}
+                            {dest.isCustom && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-orange/15 text-orange">
+                                Custom
+                              </span>
+                            )}
                             {isSelected && (
                               <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-orange text-white">
                                 Selected
-                              </span>
-                            )}
-                            {isSameAsOrigin && (
-                              <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-500 text-white">
-                                Origin
                               </span>
                             )}
                           </div>
@@ -726,9 +790,27 @@ export default function FleetJourneyBuilder({
                       );
                     })
                   ) : (
-                    <p className="text-xs text-slate-400 text-center py-4">
-                      No destinations matching "{destSearchQuery}".
-                    </p>
+                    <div className="text-center py-4 space-y-2">
+                      <p className="text-xs text-slate-400">
+                        No locations found matching "{destSearchQuery}".
+                      </p>
+                      {destSearchQuery.trim() && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleSelectDestination({
+                              id: `custom-${destSearchQuery.trim().toLowerCase().replace(/[^a-z0-9]/g, "-")}`,
+                              name: destSearchQuery.trim(),
+                              state: "Custom Destination",
+                              isCustom: true,
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-xl bg-orange hover:bg-orangeLight text-white font-bold text-xs cursor-pointer shadow-xs transition-colors"
+                        >
+                          Use "{destSearchQuery.trim()}" as Destination
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </motion.div>
@@ -744,13 +826,13 @@ export default function FleetJourneyBuilder({
             <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
               Select Your Fleet
             </label>
-            {onToggleFleetGallery && (
+            {onToggleFleetGallery && !hasHomepageSelectedFleet && (
               <button
                 type="button"
                 onClick={onToggleFleetGallery}
                 className="text-[10px] text-orange hover:underline font-bold cursor-pointer"
               >
-                {showFleetGallery ? "Hide Grid" : "Compare Specs"}
+                {showFleetGallery ? "Hide Grid" : "Fleet Gallery"}
               </button>
             )}
           </div>
@@ -914,7 +996,7 @@ export default function FleetJourneyBuilder({
                   })}
                 </div>
 
-                {onToggleFleetGallery && (
+                {onToggleFleetGallery && !hasHomepageSelectedFleet && (
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-center">
                     <button
                       type="button"
@@ -927,7 +1009,7 @@ export default function FleetJourneyBuilder({
                       <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
                       </svg>
-                      {showFleetGallery ? "Close Fleet Grid View" : "Compare full vehicle specs & gallery (Grid View) →"}
+                      {showFleetGallery ? "Close Fleet Grid View" : "View all vehicle models & gallery →"}
                     </button>
                   </div>
                 )}
@@ -1515,14 +1597,20 @@ export default function FleetJourneyBuilder({
                           </div>
                         )}
                         <div className="min-w-0 flex-1 overflow-hidden">
-                          <span
-                            className={`text-[10px] font-bold block truncate uppercase tracking-wider ${
-                              isPrimary ? "text-orange" : "text-slate-400"
-                            }`}
-                          >
-                            {isPrimary ? "Primary Destination" : "Sightseeing Stop"}{" "}
-                            {stop.distance && !isPrimary ? `· ${stop.distance}` : ""}
-                          </span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`text-[10px] font-bold block truncate uppercase tracking-wider ${
+                                isPrimary ? "text-orange" : "text-slate-400"
+                              }`}
+                            >
+                              {isPrimary ? "Primary Destination" : stop.categoryName || (stop.isCustom ? "Custom Stop" : "Sightseeing Stop")}
+                            </span>
+                            {stop.distanceKm > 0 && (
+                              <span className="text-[9px] font-mono font-bold text-orange px-1.5 py-0.5 rounded bg-orange/15 shrink-0">
+                                +{stop.distanceKm} km leg
+                              </span>
+                            )}
+                          </div>
                           <strong
                             onClick={() => handleStartEditingStop(stop)}
                             className="font-heading font-bold text-xs sm:text-sm text-charcoal dark:text-white truncate block hover:text-orange cursor-pointer"
@@ -1647,7 +1735,10 @@ export default function FleetJourneyBuilder({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setIsPrimaryModalOpen(false)}
+                  onClick={() => {
+                    setIsPrimaryModalOpen(false);
+                    setModalSearchQuery("");
+                  }}
                   className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#152436] text-slate-400 hover:text-charcoal dark:hover:text-white flex items-center justify-center cursor-pointer"
                   title="Close"
                 >
@@ -1657,52 +1748,107 @@ export default function FleetJourneyBuilder({
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 max-h-[50vh]">
-                {availablePrimaryDestinations.length > 0 ? (
-                  availablePrimaryDestinations.map((dest) => {
-                    const isSameAsOrigin = pickupLocation && isSameLocation(dest, pickupLocation);
-                    return (
-                      <div
-                        key={dest.id}
-                        className={`p-3 rounded-2xl border flex items-center justify-between gap-3 transition-colors ${
-                          isSameAsOrigin
-                            ? "opacity-50 border-dashed border-rose-300 dark:border-rose-900 bg-rose-50/20"
-                            : "bg-[#F5F7FA] dark:bg-[#152436] border-[#E2E8F0] dark:border-white/5 hover:border-orange/40"
-                        }`}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-slate-900 border border-slate-200 dark:border-white/10">
-                            <DestinationImage
-                              src={dest.image}
-                              alt={dest.alt || dest.name}
-                              aspectRatio="aspect-square"
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <strong className="font-heading font-bold text-sm text-charcoal dark:text-white truncate block">
-                              {dest.name}
-                            </strong>
-                            <span className="text-xs text-slate-500 dark:text-slate-400 block truncate">
-                              {dest.state || "South India"} · {dest.duration || "2-3 Days"} · {dest.distance || ""}
-                            </span>
-                          </div>
-                        </div>
+              {/* Search Box in Modal */}
+              <div className="relative">
+                <input
+                  type="text"
+                  value={modalSearchQuery}
+                  onChange={(e) => setModalSearchQuery(e.target.value)}
+                  placeholder="Search city or destination (e.g. Mangalore, Chennai, Kochi)..."
+                  className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#F5F7FA] dark:bg-[#07111F] border border-slate-200 dark:border-slate-800 text-xs font-semibold text-charcoal dark:text-white placeholder-slate-400 focus:outline-none focus:border-orange"
+                />
+                <svg
+                  className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+              </div>
 
-                        <button
-                          type="button"
-                          onClick={() => handleAddPrimaryDestination(dest)}
-                          disabled={isSameAsOrigin}
-                          className={`px-3.5 py-1.5 rounded-xl font-heading font-bold text-xs shadow-sm cursor-pointer shrink-0 ${
+              <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 max-h-[50vh]">
+                {availablePrimaryDestinations.filter((d) =>
+                  !modalSearchQuery.trim() ||
+                  d.name.toLowerCase().includes(modalSearchQuery.toLowerCase().trim()) ||
+                  (d.state && d.state.toLowerCase().includes(modalSearchQuery.toLowerCase().trim()))
+                ).length > 0 ? (
+                  availablePrimaryDestinations
+                    .filter((d) =>
+                      !modalSearchQuery.trim() ||
+                      d.name.toLowerCase().includes(modalSearchQuery.toLowerCase().trim()) ||
+                      (d.state && d.state.toLowerCase().includes(modalSearchQuery.toLowerCase().trim()))
+                    )
+                    .map((dest) => {
+                      const isSameAsOrigin = pickupLocation && isSameLocation(dest, pickupLocation);
+                      return (
+                        <div
+                          key={dest.id}
+                          className={`p-3 rounded-2xl border flex items-center justify-between gap-3 transition-colors ${
                             isSameAsOrigin
-                              ? "bg-slate-200 dark:bg-slate-700 text-slate-400 cursor-not-allowed"
-                              : "bg-orange hover:bg-orangeLight text-white"
+                              ? "opacity-50 border-dashed border-rose-300 dark:border-rose-900 bg-rose-50/20"
+                              : "bg-[#F5F7FA] dark:bg-[#152436] border-[#E2E8F0] dark:border-white/5 hover:border-orange/40"
                           }`}
                         >
-                          {isSameAsOrigin ? "Origin" : "+ Add Stop"}
-                        </button>
-                      </div>
-                    );
-                  })
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-slate-900 border border-slate-200 dark:border-white/10">
+                              <DestinationImage
+                                src={dest.image}
+                                alt={dest.alt || dest.name}
+                                aspectRatio="aspect-square"
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <strong className="font-heading font-bold text-sm text-charcoal dark:text-white truncate block">
+                                {dest.name}
+                              </strong>
+                              <span className="text-xs text-slate-500 dark:text-slate-400 block truncate">
+                                {dest.state || "South India"} · {dest.duration || "2-3 Days"} · {dest.distance || ""}
+                              </span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleAddPrimaryDestination(dest);
+                              setModalSearchQuery("");
+                            }}
+                            disabled={isSameAsOrigin}
+                            className={`px-3.5 py-1.5 rounded-xl font-heading font-bold text-xs shadow-sm cursor-pointer shrink-0 ${
+                              isSameAsOrigin
+                                ? "bg-slate-200 dark:bg-slate-700 text-slate-400 cursor-not-allowed"
+                                : "bg-orange hover:bg-orangeLight text-white"
+                            }`}
+                          >
+                            {isSameAsOrigin ? "Origin" : "+ Add Stop"}
+                          </button>
+                        </div>
+                      );
+                    })
+                ) : modalSearchQuery.trim() ? (
+                  <div className="p-4 text-center space-y-3 bg-orange/5 rounded-2xl border border-orange/20">
+                    <p className="text-xs text-charcoal dark:text-white font-semibold">
+                      Add "{modalSearchQuery.trim()}" as a custom destination
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleAddPrimaryDestination({
+                          id: `custom-${modalSearchQuery.trim().toLowerCase().replace(/[^a-z0-9]/g, "-")}`,
+                          name: modalSearchQuery.trim(),
+                          state: "Custom Destination",
+                          isPrimary: true,
+                        });
+                        setModalSearchQuery("");
+                      }}
+                      className="px-4 py-2 rounded-xl bg-orange hover:bg-orangeLight text-white font-bold text-xs shadow-sm cursor-pointer"
+                    >
+                      + Add "{modalSearchQuery.trim()}" to Route
+                    </button>
+                  </div>
                 ) : (
                   <p className="text-xs text-slate-400 text-center py-6">
                     All major primary destinations have been added to your route!

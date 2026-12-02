@@ -20,6 +20,22 @@ export interface ItineraryPoint {
 export interface SanitizedBooking {
   id: string;
   bookingId?: string;
+  customerName?: string;
+  contactName?: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  destination?: string;
+  selectedVehicle?: any;
+  paymentStatus?: string;
+  paymentMethod?: string;
+  paymentId?: string;
+  source?: string;
+  bookingChannel?: string;
+  passengers?: number;
+  passengersCount?: number;
+  seats?: number;
+  travelDate?: string;
+  isDirectSale?: boolean;
   vehicleId?: string;
   selectedVehicleId?: string;
   vehicleType: string;

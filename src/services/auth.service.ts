@@ -10,7 +10,7 @@ import {
   type UserCredential,
   type Unsubscribe,
 } from "firebase/auth";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../config/firebase";
 import type { UserProfile } from "../types/user";
 
@@ -282,6 +282,69 @@ export const getUserProfile = async (uid: string): Promise<GetUserProfileResult>
 };
 
 /**
+ * Ensures a Firestore `users/{uid}` document exists for an authenticated user.
+ * Creates the initial customer profile document on first login/registration.
+ */
+export const ensureUserProfile = async (user: User): Promise<GetUserProfileResult> => {
+  if (!user?.uid) {
+    return { profile: null, notFound: false, error: "unauthenticated" };
+  }
+
+  try {
+    const userDocRef = doc(db, "users", user.uid);
+    const userSnap = await getDoc(userDocRef);
+
+    if (userSnap.exists()) {
+      const data = userSnap.data();
+      return {
+        profile: {
+          uid: userSnap.id,
+          phone: data.phone ?? user.phoneNumber ?? "",
+          name: data.name !== undefined ? data.name : (user.displayName ?? null),
+          role: data.role ?? "customer",
+          createdAt: data.createdAt ?? null,
+          ...data,
+        },
+        notFound: false,
+        error: null,
+      };
+    }
+
+    const newProfilePayload = {
+      name: user.displayName || "",
+      email: user.email || "",
+      phone: user.phoneNumber || "",
+      profilePicture: user.photoURL || null,
+      role: "customer",
+      isAdmin: false,
+      isDriver: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    await setDoc(userDocRef, newProfilePayload);
+
+    return {
+      profile: {
+        uid: user.uid,
+        ...newProfilePayload,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      } as UserProfile,
+      notFound: false,
+      error: null,
+    };
+  } catch (err: any) {
+    const errorCode = err?.code || "firestore/unknown-error";
+    console.error("SAFE DIAGNOSTIC LOG — ensureUserProfile error:", {
+      code: errorCode,
+      message: err?.message,
+    });
+    return { profile: null, notFound: false, error: errorCode };
+  }
+};
+
+/**
  * Updates ONLY the `name` field in users/{uid} Firestore document
  */
 export const updateUserProfileName = async (
@@ -300,10 +363,14 @@ export const updateUserProfileName = async (
 
   try {
     const userDocRef = doc(db, "users", uid);
-    await updateDoc(userDocRef, {
-      name: trimmedName,
-      updatedAt: new Date(),
-    });
+    await setDoc(
+      userDocRef,
+      {
+        name: trimmedName,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
     return { success: true, error: null };
   } catch (err: any) {
     const errorCode = err?.code || "firestore/unknown-error";
@@ -331,7 +398,7 @@ export const updateUserProfileData = async (
 
   // Sanitized payload mapping only safe editable fields
   const safeData: Record<string, any> = {
-    updatedAt: new Date(),
+    updatedAt: serverTimestamp(),
   };
 
   if (typeof data.name === "string") safeData.name = data.name.trim();
@@ -342,6 +409,7 @@ export const updateUserProfileData = async (
   }
   if (typeof data.photoURL === "string" || data.photoURL === null) {
     safeData.photoURL = data.photoURL;
+    safeData.profilePicture = data.photoURL;
   }
   if (typeof data.fcmToken === "string") {
     safeData.fcmToken = data.fcmToken;
@@ -349,7 +417,7 @@ export const updateUserProfileData = async (
 
   try {
     const userDocRef = doc(db, "users", uid);
-    await updateDoc(userDocRef, safeData);
+    await setDoc(userDocRef, safeData, { merge: true });
     return { success: true, error: null };
   } catch (err: any) {
     const errorCode = err?.code || "firestore/unknown-error";
