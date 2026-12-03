@@ -4,6 +4,7 @@ import BookPage from "./src/pages/Book.jsx";
 import BookingsPage from "./src/pages/Bookings.jsx";
 import CheckoutPage from "./src/pages/Checkout.jsx";
 import TripEntryPage from "./src/pages/TripEntryPage.jsx";
+import LandingTransitionWrapper from "./src/pages/LandingTransitionWrapper.jsx";
 import HomePage from "./src/pages/HomePage.jsx";
 import NotFoundPage from "./src/pages/NotFound.jsx";
 import ErrorPage from "./src/pages/ErrorPage.jsx";
@@ -33,6 +34,8 @@ const BookingConfirmationPage = lazy(() => import("./src/pages/BookingConfirmati
 const CancellationRefundPage = lazy(() => import("./src/pages/CancellationRefund.jsx"));
 const TourPackages = lazy(() => import("./src/pages/TourPackages.jsx"));
 const PackageDetail = lazy(() => import("./src/pages/PackageDetail.jsx"));
+const AboutUsPage = lazy(() => import("./src/pages/AboutUs.jsx"));
+const ContactUsPage = lazy(() => import("./src/pages/ContactUs.jsx"));
 const PolicyPage = lazy(() => import("./src/pages/PolicyPage.jsx"));
 const AdminCancellationsPage = lazy(() => import("./src/pages/AdminCancellations.jsx"));
 const AdminDashboard = lazy(() => import("./src/admin/AdminDashboard.jsx"));
@@ -57,8 +60,12 @@ export default function App() {
               <AppDownloadPrompt />
               <Suspense fallback={<PageRouteLoader />}>
                 <Routes>
-          <Route path="/" element={<TripEntryPage />} />
+          <Route path="/" element={<LandingTransitionWrapper />} />
           <Route path="/home" element={<HomePage />} />
+          <Route path="/about" element={<AboutUsPage />} />
+          <Route path="/about-us" element={<AboutUsPage />} />
+          <Route path="/contact" element={<ContactUsPage />} />
+          <Route path="/contact-us" element={<ContactUsPage />} />
           <Route path="/trip-entry" element={<TripEntryPage />} />
           <Route path="/entry" element={<TripEntryPage />} />
           <Route path="/destinations" element={<DestinationsPage />} />

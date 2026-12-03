@@ -125,8 +125,14 @@ export default function Navbar() {
     location.pathname === "/fleets" ||
     location.pathname === "/fleet";
   const isDestinations = location.pathname.startsWith("/destination");
-  const isAbout = location.hash === "#about";
-  const isContact = location.hash === "#contact";
+  const isAbout =
+    location.pathname === "/about" ||
+    location.pathname === "/about-us" ||
+    location.hash === "#about";
+  const isContact =
+    location.pathname === "/contact" ||
+    location.pathname === "/contact-us" ||
+    location.hash === "#contact";
   const isBookings =
     location.pathname === "/bookings" || location.pathname.startsWith("/booking");
   const isProfile = location.pathname === "/profile";
@@ -255,10 +261,9 @@ export default function Navbar() {
               </Link>
 
               {/* 5. About Us */}
-              <a
-                href="/#about"
-                onClick={(e) => handleAnchorClick(e, "#about")}
-                className={`relative px-3.5 xl:px-4 py-2 text-[15px] xl:text-base font-bold tracking-tight rounded-full transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/70 ${
+              <Link
+                to="/about"
+                className={`relative px-3.5 xl:px-4 py-2 text-[15px] xl:text-base font-bold tracking-tight rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/70 ${
                   isAbout
                     ? "text-orange font-extrabold bg-orange/8 dark:bg-orange/10"
                     : "text-slate-800 dark:text-slate-100 hover:text-orange hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
@@ -272,13 +277,12 @@ export default function Navbar() {
                     transition={{ type: "spring", stiffness: 380, damping: 30 }}
                   />
                 )}
-              </a>
+              </Link>
 
               {/* 6. Contact Us */}
-              <a
-                href="/#contact"
-                onClick={(e) => handleAnchorClick(e, "#contact")}
-                className={`relative px-3.5 xl:px-4 py-2 text-[15px] xl:text-base font-bold tracking-tight rounded-full transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/70 ${
+              <Link
+                to="/contact"
+                className={`relative px-3.5 xl:px-4 py-2 text-[15px] xl:text-base font-bold tracking-tight rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/70 ${
                   isContact
                     ? "text-orange font-extrabold bg-orange/8 dark:bg-orange/10"
                     : "text-slate-800 dark:text-slate-100 hover:text-orange hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
@@ -292,7 +296,7 @@ export default function Navbar() {
                     transition={{ type: "spring", stiffness: 380, damping: 30 }}
                   />
                 )}
-              </a>
+              </Link>
             </nav>
 
             {/* ──────────────────────────────────────────────────────────────────
@@ -837,10 +841,10 @@ export default function Navbar() {
                   </Link>
 
                   {/* 5. About Us */}
-                  <a
-                    href="/#about"
-                    onClick={(e) => handleAnchorClick(e, "#about")}
-                    className={`flex items-center gap-3 px-3.5 py-3 rounded-xl text-[15px] sm:text-base font-bold transition-colors cursor-pointer ${
+                  <Link
+                    to="/about"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`flex items-center gap-3 px-3.5 py-3 rounded-xl text-[15px] sm:text-base font-bold transition-colors ${
                       isAbout
                         ? "bg-orange/10 text-orange font-extrabold"
                         : "text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/60"
@@ -852,13 +856,13 @@ export default function Navbar() {
                       <path d="M12 8h.01" />
                     </svg>
                     <span>About Us</span>
-                  </a>
+                  </Link>
 
                   {/* 6. Contact Us */}
-                  <a
-                    href="/#contact"
-                    onClick={(e) => handleAnchorClick(e, "#contact")}
-                    className={`flex items-center gap-3 px-3.5 py-3 rounded-xl text-[15px] sm:text-base font-bold transition-colors cursor-pointer ${
+                  <Link
+                    to="/contact"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`flex items-center gap-3 px-3.5 py-3 rounded-xl text-[15px] sm:text-base font-bold transition-colors ${
                       isContact
                         ? "bg-orange/10 text-orange font-extrabold"
                         : "text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/60"
@@ -868,7 +872,7 @@ export default function Navbar() {
                       <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
                     </svg>
                     <span>Contact Us</span>
-                  </a>
+                  </Link>
 
                   {/* Secondary mobile links: My Bookings & Notifications */}
                   <div className="pt-2 my-2 border-t border-slate-200/80 dark:border-slate-800 space-y-1">

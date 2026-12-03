@@ -14,6 +14,7 @@ import PackagesTab from "./tabs/PackagesTab";
 import PaymentsTab from "./tabs/PaymentsTab";
 import AnalyticsTab from "./tabs/AnalyticsTab";
 import SettingsTab from "./tabs/SettingsTab";
+import ContactEnquiriesTab from "./tabs/ContactEnquiriesTab";
 import LogSaleModal from "./modals/LogSaleModal";
 import { db } from "../config/firebase";
 import { collection, query, onSnapshot, getDocs } from "firebase/firestore";
@@ -30,6 +31,7 @@ export default function AdminDashboard() {
   const [rawBookings, setRawBookings] = useState([]);
   const [payments, setPayments] = useState([]);
   const [paymentsReview, setPaymentsReview] = useState([]);
+  const [contactEnquiries, setContactEnquiries] = useState([]);
   const [usersMap, setUsersMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -51,6 +53,7 @@ export default function AdminDashboard() {
     let unsubscribeUsers = () => {};
     let unsubscribePayments = () => {};
     let unsubscribeReviews = () => {};
+    let unsubscribeEnquiries = () => {};
 
     if (!currentUser?.uid) {
       setLoading(false);
@@ -186,6 +189,31 @@ export default function AdminDashboard() {
             syncErrorBanner();
           }
         );
+
+        // 5. Subscribes to Contact Enquiries collection
+        unsubscribeEnquiries = onSnapshot(
+          query(collection(db, "contact_enquiries")),
+          (snapshot) => {
+            if (!isMounted) return;
+            delete collectionErrors.contact_enquiries;
+            syncErrorBanner();
+            const list = [];
+            snapshot.forEach((docSnap) => {
+              list.push({ enquiryId: docSnap.id, ...docSnap.data() });
+            });
+            list.sort((a, b) => {
+              const tA = a.createdAt?.toMillis ? a.createdAt.toMillis() : new Date(a.createdAt || 0).getTime();
+              const tB = b.createdAt?.toMillis ? b.createdAt.toMillis() : new Date(b.createdAt || 0).getTime();
+              return tB - tA;
+            });
+            setContactEnquiries(list);
+          },
+          (err) => {
+            console.warn("SAFE DIAGNOSTIC LOG — Firestore contact_enquiries listener:", err?.message);
+            collectionErrors.contact_enquiries = err?.message || "Missing or insufficient permissions.";
+            syncErrorBanner();
+          }
+        );
       } catch (e) {
         console.error("Error setting up Firestore listeners:", e);
         if (isMounted) {
@@ -203,6 +231,7 @@ export default function AdminDashboard() {
       unsubscribeUsers();
       unsubscribePayments();
       unsubscribeReviews();
+      unsubscribeEnquiries();
     };
   }, [currentUser?.uid, syncTrigger]);
 
@@ -221,6 +250,10 @@ export default function AdminDashboard() {
   const dashboardStats = useMemo(() => {
     return calculateDashboardStatistics(bookings, payments);
   }, [bookings, payments]);
+
+  const newEnquiriesCount = useMemo(() => {
+    return contactEnquiries.filter((e) => (e.status || "New") === "New").length;
+  }, [contactEnquiries]);
 
   // Pending cancellation list (Distinguishes active pending requests from reviewed records)
   const pendingCancellations = useMemo(() => {
@@ -301,6 +334,7 @@ export default function AdminDashboard() {
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
         pendingCancellationsCount={pendingCancellations.length}
+        newEnquiriesCount={newEnquiriesCount}
         currentUser={currentUser}
         onSignOut={handleSignOut}
         isMobileOpen={isMobileNavOpen}
@@ -375,6 +409,10 @@ export default function AdminDashboard() {
                   onRefresh={handleManualRefresh}
                   onSelectBooking={setSelectedBooking}
                 />
+              )}
+
+              {activeTab === "enquiries" && (
+                <ContactEnquiriesTab enquiries={contactEnquiries} />
               )}
 
               {activeTab === "calendar" && (

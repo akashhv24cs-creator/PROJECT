@@ -81,9 +81,9 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
-                <a href="/#why" className="hover:text-orange transition-colors inline-block py-0.5">
+                <Link to="/about" className="hover:text-orange transition-colors inline-block py-0.5">
                   About Us
-                </a>
+                </Link>
               </li>
               <li>
                 <Link to="/fleets" className="hover:text-orange transition-colors inline-block py-0.5">

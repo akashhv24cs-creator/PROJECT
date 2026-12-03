@@ -316,6 +316,55 @@ service cloud.firestore {
     }
 
     // ============================================================
+    // CONTACT ENQUIRIES COLLECTION
+    // ============================================================
+    match /contact_enquiries/{enquiryId} {
+      // Public visitors can submit enquiries with strict schema & server-timestamp validation
+      allow create: if
+        request.resource.data.keys().hasAll([
+          'enquiryId', 'fullName', 'email', 'phone', 'subject', 'message', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'enquiryId', 'fullName', 'email', 'phone', 'subject', 'message', 'status', 'createdAt', 'updatedAt', 'userId'
+        ]) &&
+        request.resource.data.enquiryId is string &&
+        request.resource.data.enquiryId == enquiryId &&
+        request.resource.data.enquiryId.size() >= 6 &&
+        request.resource.data.enquiryId.size() <= 64 &&
+        request.resource.data.fullName is string &&
+        request.resource.data.fullName.size() >= 2 &&
+        request.resource.data.fullName.size() <= 100 &&
+        request.resource.data.email is string &&
+        request.resource.data.email.size() >= 5 &&
+        request.resource.data.email.size() <= 120 &&
+        request.resource.data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        request.resource.data.phone is string &&
+        request.resource.data.phone.size() >= 8 &&
+        request.resource.data.phone.size() <= 20 &&
+        request.resource.data.subject is string &&
+        request.resource.data.subject in [
+          'General Enquiry',
+          'Booking Assistance',
+          'Trip-Related Query',
+          'Payment Issues',
+          'Cancellation & Refund',
+          'Fleet Enquiry',
+          'Package Enquiry',
+          'Technical Support',
+          'Other'
+        ] &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() >= 10 &&
+        request.resource.data.message.size() <= 2000 &&
+        request.resource.data.status == 'New' &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+
+      // Only verified administrators can read, update status, or delete enquiries
+      allow read, update, delete: if isAdmin();
+    }
+
+    // ============================================================
     // DEFAULT: DENY ALL
     // ============================================================
     

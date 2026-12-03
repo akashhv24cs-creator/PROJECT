@@ -16,12 +16,14 @@ import {
   ShieldCheck,
   Compass,
   X,
+  MessageSquare,
 } from "lucide-react";
 
 export const NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "bookings", label: "Bookings", icon: BookOpen },
   { id: "cancellations", label: "Cancellations", icon: AlertCircle, hasBadge: true },
+  { id: "enquiries", label: "Contact Enquiries", icon: MessageSquare, hasEnquiryBadge: true },
   { id: "calendar", label: "Calendar", icon: CalendarDays },
   { id: "fleet", label: "Fleet Management", icon: Car },
   { id: "customers", label: "Customers", icon: Users },
@@ -35,6 +37,7 @@ export default function AdminSidebar({
   activeTab,
   onTabChange,
   pendingCancellationsCount = 0,
+  newEnquiriesCount = 0,
   currentUser,
   onSignOut,
   isMobileOpen = false,
@@ -108,7 +111,11 @@ export default function AdminSidebar({
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id || (activeTab === "home" && item.id === "overview");
-            const badgeCount = item.hasBadge ? pendingCancellationsCount : 0;
+            const badgeCount = item.hasBadge
+              ? pendingCancellationsCount
+              : item.hasEnquiryBadge
+              ? newEnquiriesCount
+              : 0;
 
             return (
               <button
