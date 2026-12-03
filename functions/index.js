@@ -1121,6 +1121,16 @@ async function createServerNotification(userId, { bookingId, title, message, typ
 }
 
 // ============================================================
+// Earlier order creation stored the binding only in the server-written payment record.
+async function storedBookingOrder(tx, booking, bookingId) {
+  if (booking.orderId || booking.razorpayOrderId) return booking.orderId || booking.razorpayOrderId;
+  const payment = (await tx.get(db.collection("payments").doc(bookingId))).data();
+  if (payment?.bookingId === bookingId && payment.userId === booking.userId) {
+    return payment.orderId || payment.razorpayOrderId;
+  }
+  return null;
+}
+
 // 1. `createRazorpayOrder`
 // ============================================================
 
@@ -1158,7 +1168,7 @@ exports.createRazorpayOrder = onCall(
         throw new HttpsError("invalid-argument", "Amount must be greater than 0");
       }
 
-      const cleanBookingId = String(bookingId).trim();
+      let cleanBookingId = String(bookingId).trim();
       let bookingSnap = await db.collection("bookings").doc(cleanBookingId).get();
       if (!bookingSnap.exists) {
         const altSnap = await db.collection("bookings").where("bookingId", "==", cleanBookingId).limit(1).get();
@@ -1171,6 +1181,7 @@ exports.createRazorpayOrder = onCall(
         throw new HttpsError("not-found", `Booking "${cleanBookingId}" does not exist in authoritative records`);
       }
 
+      cleanBookingId = bookingSnap.id;
       const bookingData = bookingSnap.data() || {};
       if (bookingData.userId && bookingData.userId !== userId) {
         throw new HttpsError("permission-denied", "Unauthorized: you do not have permission to pay for this booking");
@@ -1273,34 +1284,44 @@ exports.createRazorpayOrder = onCall(
         status: razorpayOrder.status,
       });
 
-      // STEP 5: Save payment document to Firestore
-      await db.collection("payments").doc(cleanBookingId).set({
-        bookingId: cleanBookingId,
-        userId: userId,
-        razorpayOrderId: razorpayOrder.id,
-        orderId: razorpayOrder.id,
-        amount: validatedAmount,
-        amountInPaise: amountInPaise,
-        currency: currency,
-        status: "pending",
-        paymentStatus: "pending",
-        paymentMethod: "razorpay",
-        paymentGateway: "razorpay",
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      }, { merge: true });
+      if (!razorpayOrder.id) throw new HttpsError("internal", "Gateway returned an incomplete order.");
 
-      console.log("SAFE DIAGNOSTIC LOG — Payment Document Saved:", {
-        bookingId: bookingId,
-        orderId: razorpayOrder.id,
+      const paymentRef = db.collection("payments").doc(cleanBookingId);
+      const orderId = await db.runTransaction(async (tx) => {
+        const booking = (await tx.get(bookingSnap.ref)).data();
+        const existing = (await tx.get(paymentRef)).data();
+        if (!booking || booking.userId !== userId || booking.status !== "pending") {
+          throw new HttpsError("failed-precondition", "This booking cannot accept a new payment.");
+        }
+
+        // Concurrent checkout attempts must return the same payable order.
+        if (existing?.status === "pending" && existing.orderId && existing.userId === userId) {
+          if (existing.amountInPaise !== amountInPaise || existing.currency !== currency) {
+            throw new HttpsError("failed-precondition", "An order with a different amount already exists for this booking.");
+          }
+          tx.update(bookingSnap.ref, { orderId: existing.orderId });
+          return existing.orderId;
+        }
+
+        tx.update(bookingSnap.ref, { orderId: razorpayOrder.id });
+        tx.set(paymentRef, {
+          bookingId: cleanBookingId, userId,
+          razorpayOrderId: razorpayOrder.id, orderId: razorpayOrder.id,
+          amount: validatedAmount, amountInPaise, currency,
+          status: "pending", paymentStatus: "pending",
+          paymentMethod: "razorpay", paymentGateway: "razorpay",
+          createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+        return razorpayOrder.id;
       });
 
       // STEP 6: Return order details to frontend
       return {
         status: "success",
         message: "Razorpay order created",
-        orderId: razorpayOrder.id,
-        amount: amount,
+        bookingId: cleanBookingId,
+        orderId,
+        amount: validatedAmount,
         amountInPaise: amountInPaise,
         currency: currency,
         keyId: keyId, // Send to frontend for checkout
@@ -1429,7 +1450,7 @@ exports.verifyRazorpayPayment = onCall(
         }
 
         // Assert razorpayOrderId matches authoritative stored orderId
-        const storedOrderId = String(bookingData.orderId || bookingData.razorpayOrderId || "").trim();
+        const storedOrderId = await storedBookingOrder(transaction, bookingData, cleanBookingId);
         if (!storedOrderId || storedOrderId !== razorpayOrderId) {
           throw new HttpsError(
             "invalid-argument",
@@ -1834,7 +1855,7 @@ async function razorpayWebhookHandler(req, res) {
               }
 
               // Requirement 1: require storedOrderId AND event order_id to exist and match (no conditional skip)
-              const storedOrderId = String(currentBooking.orderId || currentBooking.razorpayOrderId || "").trim();
+              const storedOrderId = await storedBookingOrder(transaction, currentBooking, cleanBookingId);
               if (!orderId || !storedOrderId || storedOrderId !== orderId) {
                 console.error("SAFE DIAGNOSTIC LOG — Webhook rejected: order_id requirement failed. Stored:", storedOrderId, "Event:", orderId);
                 return { aborted: true, reason: "order_id_mismatch", status: 400 };

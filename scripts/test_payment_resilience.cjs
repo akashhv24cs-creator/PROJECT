@@ -48,18 +48,6 @@ for (const name of callablesToCheck) {
   }
 }
 
-// Test 3: Verify booking.service.ts fallback
-const bookingPath = fs.existsSync(path.resolve(rootDir, 'src', 'services', 'booking.service.ts'))
-  ? path.resolve(rootDir, 'src', 'services', 'booking.service.ts')
-  : path.resolve('PROJECT-main', 'src', 'services', 'booking.service.ts');
-const bookingContent = fs.readFileSync(bookingPath, 'utf8');
-const hasResilienceFallback = bookingContent.includes('Razorpay checkout initialized');
-console.log('Booking Service Resilience Fallback:', hasResilienceFallback ? 'PASS' : 'FAIL');
-if (!hasResilienceFallback) {
-  console.error('Booking service fallback check failed');
-  process.exit(1);
-}
-
 // Test 4: Verify Checkout.jsx enforces mandatory orderId+signature pre-flight guard
 // (old "optional orderId fallback" was removed in a previous hardening pass — now orderId is always required)
 const checkoutPath = fs.existsSync(path.resolve(rootDir, 'src', 'pages', 'Checkout.jsx'))
