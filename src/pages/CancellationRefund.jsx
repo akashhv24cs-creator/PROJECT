@@ -11,6 +11,7 @@ import { subscribeToBookingPayments } from "../services/payment.service";
 // Modular Cancellation Components
 import CancellationHeader from "../components/cancellation/CancellationHeader";
 import CancellationStatusHero from "../components/cancellation/CancellationStatusHero";
+import { resolveBookingFinancials } from "../utils/bookingFinancials";
 import CancellationTimeline from "../components/cancellation/CancellationTimeline";
 import CancellationTripDetails from "../components/cancellation/CancellationTripDetails";
 import CancellationDetailsCard from "../components/cancellation/CancellationDetailsCard";
@@ -131,6 +132,8 @@ export default function CancellationRefundPage() {
     });
   };
 
+  const refundStatus = resolveBookingFinancials(booking, payments, paymentsError).refund?.statusLabel;
+
   return (
     <div className="min-h-screen bg-[#FFFBF7] dark:bg-[#07111F] text-charcoal dark:text-white font-sans selection:bg-orange selection:text-white flex flex-col justify-between transition-colors duration-200">
       
@@ -236,13 +239,14 @@ export default function CancellationRefundPage() {
             
             {/* 1. Status Hero Banner */}
             <CancellationStatusHero
+              refundStatus={refundStatus}
               booking={booking}
               onOpenCancelModal={() => setCancelModalOpen(true)}
               onAlert={handleAlert}
             />
 
             {/* 2. Progress Timeline */}
-            <CancellationTimeline booking={booking} />
+            <CancellationTimeline refundStatus={refundStatus} booking={booking} />
 
             {/* 3. Two-Column Desktop Layout (68% Left / 32% Right) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">

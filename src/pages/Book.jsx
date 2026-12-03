@@ -30,6 +30,7 @@ import CustomTimePicker from "../components/common/CustomTimePicker";
 import CustomFleetSelect from "../components/common/CustomFleetSelect";
 import PeopleAlsoVisit from "../components/tripBuilder/PeopleAlsoVisit";
 import FleetJourneyBuilder from "../components/tripBuilder/FleetJourneyBuilder";
+import FleetComparisonSection from "../components/fleets/FleetComparisonSection.jsx";
 import SelectedFleetCard from "../components/fleets/SelectedFleetCard.jsx";
 import { getSelectedFleet, setSelectedFleet, clearSelectedFleet, ZENERA_FLEET_EVENT } from "../services/selectedFleet";
 import Navbar from "../../Navbar.jsx";
@@ -1170,6 +1171,13 @@ export default function BookPage() {
             distanceError={distanceError}
             onRetryCalculateDistance={calculateLiveRoadRoute}
           />
+          {showFleetGallery && !hasHomepageSelectedFleet && (
+            <FleetComparisonSection
+              fleets={fleets}
+              selectedVehicleId={selectedVehicleId}
+              onSelectVehicle={setSelectedVehicleId}
+            />
+          )}
         </section>
 
         {/* ========================================================
