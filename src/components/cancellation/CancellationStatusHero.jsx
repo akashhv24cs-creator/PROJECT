@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 
 export default function CancellationStatusHero({
   booking,
+  refundStatus,
   onOpenCancelModal,
   onAlert,
 }) {
@@ -14,7 +15,6 @@ export default function CancellationStatusHero({
   const displayId = `CNCL-${rawBookingId.slice(-6).toUpperCase()}`;
 
   const isCancelled = (booking.status || "").toLowerCase() === "cancelled";
-  const refundStatus = (booking.refundStatus || "").toLowerCase();
 
   const handleCopy = () => {
     if (navigator.clipboard) {
@@ -43,7 +43,7 @@ export default function CancellationStatusHero({
     description: "We've received your cancellation request. Your advance refund is being processed according to the cancellation policy.",
   };
 
-  if (refundStatus === "completed" || refundStatus === "refunded") {
+  if (refundStatus === "COMPLETED") {
     heroConfig = {
       badgeBg: "bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
       borderClass: "border-emerald-500/30 bg-emerald-500/[0.02] dark:bg-emerald-500/[0.04]",

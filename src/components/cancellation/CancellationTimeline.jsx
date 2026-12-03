@@ -1,16 +1,15 @@
 import { formatDate, formatTime } from "../bookings/bookingUtils";
 
-export default function CancellationTimeline({ booking }) {
+export default function CancellationTimeline({ booking, refundStatus }) {
   if (!booking) return null;
 
   const isCancelled = (booking.status || "").toLowerCase() === "cancelled";
-  const refundStatus = (booking.refundStatus || "").toLowerCase();
 
   // Determine active step index (0: Requested, 1: In Review, 2: Refund Processing, 3: Completed)
   let activeStep = 0;
-  if (refundStatus === "completed" || refundStatus === "refunded") {
+  if (refundStatus === "COMPLETED") {
     activeStep = 3;
-  } else if (refundStatus === "processing" || refundStatus === "initiated") {
+  } else if (refundStatus === "PROCESSING") {
     activeStep = 2;
   } else if (isCancelled) {
     activeStep = 1;

@@ -83,16 +83,20 @@ export function resolveBookingFinancials(booking, payments = [], paymentsError =
 
   const totalFare = resolveBookingTotalFare(booking);
   const policy = booking.cancellationPolicy || {};
-  const hasVerifiedPayments = Array.isArray(payments) && payments.length > 0;
+  const hasPaymentRecords = Array.isArray(payments) && payments.length > 0;
 
   let amountPaid = null;
   let paymentSource = "none";
   let paymentUnavailable = false;
 
-  if (hasVerifiedPayments) {
+  if (hasPaymentRecords) {
     amountPaid = payments.reduce((acc, p) => {
-      const status = (p.status || "").toLowerCase();
-      if (status !== "failed" && typeof p.amount === "number") {
+      // Cancellation changes the record status but retains the original payment state.
+      const recordStatus = (p.status || "").toLowerCase();
+      const status = recordStatus === "cancelled" || !recordStatus
+        ? (p.paymentStatus || "").toLowerCase()
+        : recordStatus;
+      if (["completed", "paid", "captured", "success", "successful", "refunded"].includes(status) && Number.isFinite(p.amount) && p.amount > 0) {
         return acc + p.amount;
       }
       return acc;
@@ -143,7 +147,7 @@ export function resolveBookingFinancials(booking, payments = [], paymentsError =
     paymentStatusLabel = amountPaid >= totalFare ? "Paid in Full" : "Payment Successful";
   }
 
-  const latestPayment = hasVerifiedPayments ? payments[0] : null;
+  const latestPayment = hasPaymentRecords ? payments[0] : null;
   const paymentRef =
     latestPayment?.razorpayPaymentId ||
     latestPayment?.transactionId ||
@@ -168,7 +172,7 @@ export function resolveBookingFinancials(booking, payments = [], paymentsError =
     let date = null;
     let reason = null;
 
-    if (hasVerifiedPayments) {
+    if (hasPaymentRecords) {
       for (const pmt of payments) {
         if (pmt.refundStatus || typeof pmt.refundAmount === "number" || pmt.refundedAt) {
           rawStatus = pmt.refundStatus || "processing";
@@ -206,7 +210,7 @@ export function resolveBookingFinancials(booking, payments = [], paymentsError =
 
     const lower = String(rawStatus || "processing").toLowerCase();
     let statusLabel = "PROCESSING";
-    if (lower === "completed" || lower === "refunded") statusLabel = "COMPLETED";
+    if (["completed", "refunded", "processed"].includes(lower)) statusLabel = "COMPLETED";
     else if (lower === "not_applicable") statusLabel = "NOT APPLICABLE";
     else if (lower.includes("review") || lower.includes("manual")) statusLabel = "IN REVIEW";
 

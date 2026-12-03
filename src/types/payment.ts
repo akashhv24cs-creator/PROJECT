@@ -5,6 +5,7 @@ export interface SanitizedPayment {
   amount: number;
   advancePercent?: number;
   status: string;
+  paymentStatus?: string;
   type: string;
   createdAt: any;
   refundStatus?: string;
