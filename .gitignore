@@ -31,4 +31,4 @@ dist-ssr
 functions/.env
 functions/.env.*
 !functions/.env.example
-
+functions/.secret.local

@@ -19,7 +19,7 @@ function assert(cond, name) {
 }
 
 // 1. Verify functions/index.js contains razorpayWebhook
-const functionsPath = path.resolve('PROJECT-main/functions/index.js');
+const functionsPath = path.resolve('functions/index.js');
 const functionsCode = fs.readFileSync(functionsPath, 'utf8');
 
 assert(functionsCode.includes('exports.razorpayWebhook = onRequest'), "functions/index.js declares exports.razorpayWebhook via onRequest");
@@ -34,16 +34,16 @@ assert(functionsCode.includes('Payment amount mismatch'), "createRazorpayOrder r
 // 3. Verify Cloud Functions explicitly declare secrets bindings
 assert(functionsCode.includes('secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"]'), "createRazorpayOrder binds Razorpay secrets in function options");
 assert(functionsCode.includes('secrets: ["GEMINI_API_KEY"]'), "webchatwithzenera binds GEMINI_API_KEY in function options");
-assert(functionsCode.includes('secrets: ["RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"]'), "razorpayWebhook binds webhook secret in function options");
+assert(functionsCode.includes('secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"]'), "razorpayWebhook binds webhook secret in function options");
 
 // 4. Verify firestore.rules completely locks down /payments mutations
-const rulesPath = path.resolve('PROJECT-main/firestore.rules');
+const rulesPath = path.resolve('firestore.rules');
 const rulesCode = fs.readFileSync(rulesPath, 'utf8');
 assert(rulesCode.includes('match /payments/{paymentId}') && rulesCode.includes('allow create, update: if false;'),
   "firestore.rules strictly locks /payments from client creates and updates (allow create, update: if false;)");
 
 // 5. Verify booking.service.ts has zero direct client setDoc/updateDoc on payments
-const bookingServicePath = path.resolve('PROJECT-main/src/services/booking.service.ts');
+const bookingServicePath = path.resolve('src/services/booking.service.ts');
 const bookingServiceCode = fs.readFileSync(bookingServicePath, 'utf8');
 assert(!bookingServiceCode.includes('doc(db, "payments", cleanBookingId)'), "booking.service.ts contains NO direct Firestore setDoc on /payments");
 
