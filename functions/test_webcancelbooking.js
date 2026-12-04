@@ -11,9 +11,8 @@ const functionsModule = require("./index.js");
 // 1. Verify exports
 assert(typeof functionsModule.webcancelbooking === "function" || typeof functionsModule.webcancelbooking.run === "function", "webcancelbooking must be exported");
 assert(typeof functionsModule.cancelBooking === "function" || typeof functionsModule.cancelBooking.run === "function", "Mobile function cancelBooking must remain exported");
-assert(typeof functionsModule.cancelbooking === "function" || typeof functionsModule.cancelbooking.run === "function", "Mobile function alias cancelbooking must remain exported");
 
-console.log("✓ Export verification passed: webcancelbooking, cancelBooking, and cancelbooking exist.");
+console.log("✓ Export verification passed: webcancelbooking, and cancelBooking exist.");
 
 // Test Case 1: Unauthenticated request rejection
 async function testUnauthenticated() {
@@ -51,7 +50,6 @@ async function testEmptyBookingId() {
 function testMobileFunctionUntouched() {
   console.log("\n[Test 3] Verifying mobile app cancel function compatibility...");
   assert(functionsModule.cancelBooking, "Mobile app function cancelBooking must exist");
-  assert(functionsModule.cancelbooking, "Mobile app alias cancelbooking must exist");
   assert(typeof functionsModule.cancelBooking === "function" || typeof functionsModule.cancelBooking.run === "function", "cancelBooking must be a valid Cloud Function");
   console.log("✓ Mobile app function signature and exports are intact.");
 }

@@ -27,7 +27,7 @@ assert(code.includes('payQuery') && code.includes('where("razorpayOrderId", "=="
   "Webhook contains fallback lookup by razorpayOrderId when notes.bookingId is omitted");
 
 // Test 2: Duplicate booking confirmation protection
-assert(code.includes('isAlreadyConfirmed = currentBooking?.status === "confirmed"') && code.includes('Webhook duplicate event handled'),
+assert(code.includes('storedPaymentId && storedPaymentId === paymentId') && code.includes('return { aborted: true, reason: "already_confirmed", status: 200 }'),
   "Webhook checks isAlreadyConfirmed and skips duplicate confirmation/notification");
 
 // Test 3: Out-of-order payment.failed protection
@@ -35,7 +35,7 @@ assert(code.includes('existingPaymentData?.status === "completed"') && code.incl
   "Webhook prevents out-of-order payment.failed from downgrading completed payments");
 
 // Test 4: Secret bindings for webhook
-assert(code.includes('secrets: ["RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"]'),
+assert(code.includes('secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"]'),
   "Webhook declares RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET bindings");
 
 console.log(`\nWebhook Lifecycle Tests: ${pass}/${total} Passed\n`);

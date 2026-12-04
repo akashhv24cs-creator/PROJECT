@@ -681,7 +681,6 @@ export const createBooking = async (
 /**
  * 3. createRazorpayOrder
  * Creates a Razorpay payment order and retrieves orderId & keyId.
- * Attempts Cloud Function first, with seamless fallback for sandbox testing.
  */
 export const createRazorpayOrder = async (
   params: CreateRazorpayOrderParams
@@ -713,11 +712,6 @@ export const createRazorpayOrder = async (
       parseNum(params.advanceFare) ||
       parseNum(params.totalFare) ||
       0;
-    const amountInPaise = Math.round((payableAmount > 0 ? payableAmount : 1) * 100);
-    const defaultKeyId =
-      (typeof import.meta !== "undefined" && import.meta.env?.VITE_RAZORPAY_KEY_ID) ||
-      "";
-
     const orderPayload = {
       bookingId: cleanBookingId,
       amount: payableAmount,
@@ -738,95 +732,13 @@ export const createRazorpayOrder = async (
       });
     }
 
-    // 1. First attempt authoritative local /api/create-razorpay-order
-    try {
-      const devRes = await fetch("/api/create-razorpay-order", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(orderPayload),
-      });
-
-      if (devRes.ok) {
-        const devData = await devRes.json();
-        if (devData?.orderId || devData?.keyId || devData?.status === "success") {
-          if (import.meta.env.DEV) {
-            console.log("SAFE DIAGNOSTIC LOG — Real Razorpay Order Generated:", {
-              orderId: devData.orderId,
-              amount: devData.amount,
-            });
-          }
-          return {
-            status: "success",
-            message: "Razorpay order created",
-            orderId: devData.orderId || "",
-            amount: devData.amount || payableAmount,
-            amountInPaise: devData.amountInPaise || amountInPaise,
-            currency: devData.currency || "INR",
-            keyId: devData.keyId || defaultKeyId,
-            error: null,
-          };
-        }
-      }
-    } catch (_) {}
-
-    // 2. Fallback to Cloud Function
-    try {
-      const callable = httpsCallable<any, any>(functions, "createRazorpayOrder");
-      const callableResponse = await callable(orderPayload);
-      const result = callableResponse?.data;
-
-      if (result && result.status === "success") {
-        return {
-          status: result.status,
-          message: result.message,
-          orderId: result.orderId,
-          amount: result.amount || payableAmount,
-          amountInPaise: result.amountInPaise || amountInPaise,
-          currency: result.currency || "INR",
-          keyId: result.keyId || defaultKeyId,
-          error: null,
-        };
-      }
-    } catch (cfErr: any) {
-      if (import.meta.env.DEV) {
-        console.warn("SAFE DIAGNOSTIC LOG — Cloud Function unavailable, using standard checkout initialization:", cfErr?.message);
-      }
+    const callable = httpsCallable<any, any>(functions, "createRazorpayOrder");
+    const { data } = await callable(orderPayload);
+    if (data?.status !== "success" || !data.orderId || !data.keyId ||
+        !Number.isSafeInteger(data.amountInPaise) || data.amountInPaise <= 0) {
+      return { error: "The payment server did not return a complete order. Please try again." };
     }
-
-    // Authoritative resilience: If backend order endpoints are unreachable,
-    // initialize standard Razorpay checkout without pre-created server orderId using the verified gateway key
-    const finalAmount = payableAmount > 0 ? payableAmount : 1;
-    const finalAmountInPaise = Math.round(finalAmount * 100);
-    const finalKeyId =
-      defaultKeyId ||
-      (typeof import.meta !== "undefined" && import.meta.env?.VITE_RAZORPAY_KEY_ID) ||
-      "";
-
-    if (!finalKeyId) {
-      return {
-        error: "Payment gateway Key ID is not configured. Please contact support.",
-      };
-    }
-
-    if (import.meta.env.DEV) {
-      console.log("SAFE DIAGNOSTIC LOG — Standard Razorpay checkout initialized with valid keyId:", {
-        keyId: finalKeyId,
-        amount: finalAmount,
-      });
-    }
-
-    return {
-      status: "success",
-      message: "Razorpay checkout initialized",
-      orderId: "",
-      amount: finalAmount,
-      amountInPaise: finalAmountInPaise,
-      currency: params.currency || "INR",
-      keyId: finalKeyId,
-      error: null,
-    };
+    return data;
   } catch (err: any) {
     if (import.meta.env.DEV) {
       console.error("SAFE DIAGNOSTIC LOG — createRazorpayOrder exception:", err);

@@ -18,17 +18,6 @@
  * 14. Invalid location handling & unavailable routes
  */
 
-const {
-  calculateAuthoritativeRoute,
-  calculatePointToPointRoadDistance,
-  buildOrderedItinerary,
-  calculateRouteLegs,
-} = require("../src/services/route.service.ts");
-const {
-  calculateAuthoritativeFare,
-  resolveVehicle,
-} = require("../src/services/fleet.service.ts");
-
 let passed = 0;
 let failed = 0;
 
@@ -42,7 +31,18 @@ function assert(condition, testName, detail = "") {
   }
 }
 
-async function runSuite() {
+async function runSuite(server) {
+  const {
+    calculateAuthoritativeRoute,
+    calculatePointToPointRoadDistance,
+    buildOrderedItinerary,
+    calculateRouteLegs,
+  } = await server.ssrLoadModule("/src/services/route.service.ts");
+  const {
+    calculateAuthoritativeFare,
+    resolveVehicle,
+  } = await server.ssrLoadModule("/src/services/fleet.service.ts");
+
   console.log("=================================================");
   console.log("ZENERA TRIPS — CUSTOM DESTINATIONS & FLEET TEST SUITE");
   console.log("=================================================\n");
@@ -230,12 +230,22 @@ async function runSuite() {
   console.log("=================================================");
 
   if (failed > 0) {
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
 
-runSuite().catch((err) => {
+async function main() {
+  const { createServer } = await import("vite");
+  const server = await createServer({ configFile: false, server: { middlewareMode: true } });
+  try {
+    await runSuite(server);
+  } finally {
+    await server.close();
+  }
+}
+
+main().catch((err) => {
   console.error("Test execution error:", err);
-  process.exit(1);
+  process.exitCode = 1;
 });
 

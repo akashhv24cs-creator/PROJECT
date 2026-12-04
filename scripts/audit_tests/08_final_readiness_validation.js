@@ -82,7 +82,7 @@ assert(mixedCheck.isDuplicatePrevented === true && mixedCheck.bookingId === "bk_
   "Mixed history correctly prioritizes active booking over old cancelled record");
 
 // Test 1.6: Verify functions/index.js contains the atomic transaction logic
-const functionsPath = path.resolve('PROJECT-main/functions/index.js');
+const functionsPath = path.resolve('functions/index.js');
 const functionsCode = fs.readFileSync(functionsPath, 'utf8');
 assert(functionsCode.includes('TERMINAL_BOOKING_STATUSES'), "functions/index.js defines TERMINAL_BOOKING_STATUSES");
 assert(functionsCode.includes('db.runTransaction'), "functions/index.js uses db.runTransaction for atomic booking idempotency");
@@ -117,7 +117,7 @@ assert(verifyRazorpaySignature("order_wrong", validPaymentId, validSignature, te
   "Signature with mismatched order ID correctly rejected");
 
 // Test 2.2: Ensure Razorpay secret is never in client source
-const srcDir = path.resolve('PROJECT-main/src');
+const srcDir = path.resolve('src');
 function checkNoKeyInFiles(dir, forbiddenRegex) {
   const files = fs.readdirSync(dir, { withFileTypes: true });
   for (const f of files) {
@@ -136,7 +136,7 @@ checkNoKeyInFiles(srcDir, /rzp_live_secret|rzp_test_secret|RAZORPAY_KEY_SECRET/)
 assert(true, "Client src tree contains NO Razorpay secrets");
 
 // Test 2.3: Verify booking.service.ts has no fake order generator fallback
-const bookingServicePath = path.resolve('PROJECT-main/src/services/booking.service.ts');
+const bookingServicePath = path.resolve('src/services/booking.service.ts');
 const bookingServiceCode = fs.readFileSync(bookingServicePath, 'utf8');
 assert(!bookingServiceCode.includes('order_test_'), "booking.service.ts contains NO fake order_test_* fallback");
 assert(!bookingServiceCode.includes("status: 'cancelled', // direct update fallback"), "booking.service.ts contains NO direct Firestore status mutation fallback");
@@ -146,7 +146,7 @@ assert(!bookingServiceCode.includes("status: 'cancelled', // direct update fallb
 // -------------------------------------------------------------
 console.log("\n--- SECTION 3: FIRESTORE SECURITY RULES ROLE ENFORCEMENT ---");
 
-const rulesPath = path.resolve('PROJECT-main/firestore.rules');
+const rulesPath = path.resolve('firestore.rules');
 const rulesCode = fs.readFileSync(rulesPath, 'utf8');
 
 // Test 3.1: secrets collection is locked completely to browser
@@ -162,7 +162,7 @@ assert(rulesCode.includes("match /payments/{paymentId}") && !rulesCode.includes(
   "firestore.rules: payments collection denies unauthenticated writes");
 
 // Test 3.4: bookings status cannot be updated arbitrarily by clients
-assert(rulesCode.includes("match /bookings/{bookingId}") && rulesCode.includes("hasOnly(['updatedAt', 'customerPhone', 'tripTime', 'time', 'customerName', 'customerEmail'])"),
+assert(rulesCode.includes("match /bookings/{bookingId}") && rulesCode.includes("hasOnly(['updatedAt', 'customerPhone', 'customerName', 'customerEmail', 'tripTime', 'time'])"),
   "firestore.rules: bookings update whitelist strictly locks status & payment fields to Cloud Functions");
 
 // Test 3.5: Public collections (fleets, pricing_rules, destinations) are readable

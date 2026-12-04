@@ -628,26 +628,18 @@ export default function CheckoutPage() {
         throw new Error(orderResult.error || "Unable to create the payment order. Please try again.");
       }
 
-      if (!orderResult.orderId && !orderResult.keyId) {
-        throw new Error("Payment order could not be created.");
-      }
-
+      const paymentBookingId = orderResult.bookingId || activeBookingId;
+      const paidAmount = orderResult.amountInPaise / 100;
       safeStructuredLog("RAZORPAY_ORDER_CREATED", correlationId, {
-        orderId: orderResult.orderId || "standard_checkout",
-        amount: payableNow,
+        orderId: orderResult.orderId,
+        amount: paidAmount,
       });
 
-      // 2. Prepare Razorpay Checkout Options
-      const rzpKey = orderResult.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID;
-      if (!rzpKey) {
-        throw new Error("Payment gateway Key ID was not provided by the server. Please check your connection or contact support.");
-      }
-
       const options = {
-        key: rzpKey,
-        amount: orderResult.amountInPaise || Math.round(payableNow * 100),
+        key: orderResult.keyId,
+        amount: orderResult.amountInPaise,
         currency: orderResult.currency || "INR",
-        ...(orderResult.orderId ? { order_id: orderResult.orderId } : {}),
+        order_id: orderResult.orderId,
         name: "Zenera Trips",
         description: `Booking #${activeBookingId.slice(-6).toUpperCase()}`,
         customer_notification: 1,
@@ -669,11 +661,11 @@ export default function CheckoutPage() {
 
             // 3. Verify payment on backend
             const verifyResult = await verifyRazorpayPayment({
-              bookingId: activeBookingId,
+              bookingId: paymentBookingId,
               razorpayPaymentId: response.razorpay_payment_id,
               razorpayOrderId: response.razorpay_order_id,
               razorpaySignature: response.razorpay_signature,
-              amount: payableNow,
+              amount: paidAmount,
               totalFare: totalAmount,
               advancePercent: advancePercent,
             });
@@ -681,7 +673,7 @@ export default function CheckoutPage() {
             if (verifyResult.status === "success" && !verifyResult.error) {
               if (import.meta.env.DEV) {
                 console.log("SAFE DIAGNOSTIC LOG — Payment Verified:", {
-                  bookingId: activeBookingId,
+                  bookingId: paymentBookingId,
                   status: "completed",
                 });
               }
@@ -692,14 +684,14 @@ export default function CheckoutPage() {
                 paymentStatus: "completed",
                 paymentMethod: "razorpay",
                 razorpayPaymentId: response.razorpay_payment_id,
-                amountPaid: payableNow,
-                advanceAmount: payableNow,
-                advanceFare: payableNow,
+                amountPaid: paidAmount,
+                advanceAmount: paidAmount,
+                advanceFare: paidAmount,
                 totalFare: totalAmount,
                 totalAmount: totalAmount,
                 advancePercent: advancePercent,
-                balanceDue: Math.max(0, totalAmount - payableNow),
-                remainingBalance: Math.max(0, totalAmount - payableNow),
+                balanceDue: Math.max(0, totalAmount - paidAmount),
+                remainingBalance: Math.max(0, totalAmount - paidAmount),
               };
 
               try {
@@ -708,7 +700,7 @@ export default function CheckoutPage() {
                 clearSelectedFleet();
               } catch (_) {}
               setStatusModalState(null);
-              navigate(`/booking/confirmation/${activeBookingId}`, {
+              navigate(`/booking/confirmation/${paymentBookingId}`, {
                 replace: true,
                 state: { paymentSuccess: true, booking: confirmedBooking },
               });

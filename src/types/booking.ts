@@ -260,6 +260,7 @@ export interface CreateRazorpayOrderParams {
 }
 
 export interface CreateRazorpayOrderResult {
+  bookingId?: string;
   status?: string;
   message?: string;
   orderId?: string;

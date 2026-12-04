@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { generateConciergeResponse } from "../../src/services/zenaiIntelligence.js";
+import { generateConciergeResponse } from "../../functions/zenai_logic.js";
 
 console.log("====================================================");
 console.log("AUDIT 5: ZENAI CHATBOT INTELLIGENCE AUDIT");

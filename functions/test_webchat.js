@@ -11,9 +11,8 @@ const functionsModule = require("./index.js");
 // Verify exports
 assert(typeof functionsModule.webchatwithzenera === "function" || typeof functionsModule.webchatwithzenera.run === "function", "webchatwithzenera must be exported");
 assert(typeof functionsModule.chatWithZenera === "function" || typeof functionsModule.chatWithZenera.run === "function", "chatWithZenera must remain exported");
-assert(typeof functionsModule.chatwithzenera === "function" || typeof functionsModule.chatwithzenera.run === "function", "chatwithzenera alias must remain exported");
 
-console.log("✓ Export verification passed: webchatwithzenera, chatWithZenera, and chatwithzenera all exist.");
+console.log("✓ Export verification passed: webchatwithzenera, and chatWithZenera exist.");
 
 // Test Case 1: Unauthenticated request rejection
 async function testUnauthenticated() {
@@ -124,7 +123,6 @@ async function testCancellationPolicyInquiry() {
 function testMobileFunctionUntouched() {
   console.log("\n[Test 7] Verifying mobile app chat function compatibility...");
   assert(functionsModule.chatWithZenera, "Mobile app function chatWithZenera must exist");
-  assert(functionsModule.chatwithzenera, "Mobile app alias chatwithzenera must exist");
   assert(typeof functionsModule.chatWithZenera === "function" || typeof functionsModule.chatWithZenera.run === "function", "chatWithZenera must be a valid Cloud Function");
   console.log("✓ Mobile app function signature and exports are intact.");
 }

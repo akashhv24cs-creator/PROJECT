@@ -13,11 +13,12 @@ const bookingServicePath = path.join(projectRoot, "src", "services", "booking.se
 const functionsIndexPath = path.join(projectRoot, "functions", "index.js");
 
 // 1. Verify firestore.rules
-const rulesContent = fs.readFileSync(firestoreRulesPath, "utf8");
+const rulesContent = fs.readFileSync(firestoreRulesPath, "utf8").replace(/\/\/[^\n]*/g, "");
 
 function checkRule(name, regex, expected) {
   const match = regex.test(rulesContent);
   console.log(`[RULE CHECK] ${name}: ${match === expected ? "PASS (Rule correctly matches security spec)" : "FAIL"}`);
+  if (match !== expected) process.exitCode = 1;
   return match === expected;
 }
 
@@ -33,13 +34,9 @@ checkRule("secrets read is deny-all (allow read: if false)", secretsRule, true);
 const paymentsNullAuth = /match\s+\/payments\/\{paymentId\}[\s\S]*?allow write:\s*if request\.auth == null/s;
 checkRule("payments does NOT permit null auth writes", paymentsNullAuth, false);
 
-// 1d. payments create restricted to auth owner
-const paymentsCreateAuth = /match\s+\/payments\/\{paymentId\}[\s\S]*?allow create:\s*if isAuth\(\)\s*&&\s*request\.resource\.data\.userId == request\.auth\.uid;/s;
-checkRule("payments create strictly checks userId == request.auth.uid", paymentsCreateAuth, true);
-
-// 1e. bookings update restricted to non-sensitive keys only
-const bookingsUpdateRestricted = /match\s+\/bookings\/\{bookingId\}[\s\S]*?request\.resource\.data\.diff\(resource\.data\)\.affectedKeys\(\)\s*\.hasOnly\(\['updatedAt',\s*'customerPhone',\s*'tripTime',\s*'time',\s*'customerName',\s*'customerEmail'\]\)/s;
-checkRule("bookings update restricts client from modifying status or financial keys", bookingsUpdateRestricted, true);
+// Customer payment writes are server-only.
+checkRule("payments deny direct creates and updates", /match\s+\/payments\/\{paymentId\}[\s\S]*?allow create, update: if false;/, true);
+checkRule("booking contact updates use an explicit allowlist", /hasOnly\(\['updatedAt', 'customerPhone', 'customerName', 'customerEmail'\]\)/, true);
 
 // 2. Verify chat.service.ts for API key leak
 const chatServiceContent = fs.readFileSync(chatServicePath, "utf8");
@@ -55,11 +52,13 @@ console.log(`- Contains direct Google AI API URL: ${hasDirectGoogleUrl} (Expecte
 // 3. Verify dist assets for secrets
 console.log("\n[DIST ASSET BUNDLE SCAN]");
 let secretsFoundInBundle = false;
+const publicFirebaseKey = fs.readFileSync(path.join(projectRoot, "src/config/firebase.ts"), "utf8")
+  .match(/apiKey:\s*"([^"]+)"/)?.[1];
 if (fs.existsSync(distAssetsDir)) {
   const assetFiles = fs.readdirSync(distAssetsDir).filter(f => f.endsWith(".js"));
   for (const file of assetFiles) {
     const content = fs.readFileSync(path.join(distAssetsDir, file), "utf8");
-    if (/AIzaSy[A-Za-z0-9_-]{33}/.test(content)) {
+    if ((content.match(/AIzaSy[A-Za-z0-9_-]{33}/g) || []).some(key => key !== publicFirebaseKey)) {
       console.error(`  [CRITICAL LEAK] Google API Key pattern found in ${file}!`);
       secretsFoundInBundle = true;
     }
@@ -100,3 +99,5 @@ console.log("\n====================================================");
 console.log("SECURITY VERIFICATION COMPLETE");
 console.log("====================================================");
 
+
+if (secretsFoundInBundle || hasOrderTest || hasDirectGoogleUrl || hasCallGeminiDirectly || hasGetGeminiApiKey) process.exitCode = 1;

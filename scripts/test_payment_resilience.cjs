@@ -2,32 +2,18 @@ const fs = require('fs');
 const path = require('path');
 
 const rootDir = path.resolve(__dirname, '..');
-const envPath = fs.existsSync(path.resolve(rootDir, '.env'))
-  ? path.resolve(rootDir, '.env')
-  : path.resolve('PROJECT-main', '.env');
-const funcEnvPath = fs.existsSync(path.resolve(rootDir, 'functions', '.env'))
-  ? path.resolve(rootDir, 'functions', '.env')
-  : path.resolve('PROJECT-main', 'functions', '.env');
-
-const envContent = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
-const funcEnvContent = fs.existsSync(funcEnvPath) ? fs.readFileSync(funcEnvPath, 'utf8') : '';
-const combinedEnv = envContent + '\n' + funcEnvContent;
-
-const hasViteKey = /VITE_RAZORPAY_KEY_ID=rzp_(test|live)_[a-zA-Z0-9]+/.test(envContent);
-const hasKey = /RAZORPAY_KEY_ID=rzp_(test|live)_[a-zA-Z0-9]+/.test(combinedEnv);
-const hasSecret = /RAZORPAY_KEY_SECRET=[a-zA-Z0-9]+/.test(funcEnvContent || combinedEnv);
-
-console.log('ENV Test:', { hasViteKey, hasKey, hasSecret });
-if (!hasViteKey || !hasKey || !hasSecret) {
-  console.error('ENV Test failed');
-  process.exit(1);
-}
-
 // Test 2: Verify functions/index.js has invoker: 'public' and cors: true on all relevant callable functions
 const funcPath = fs.existsSync(path.resolve(rootDir, 'functions', 'index.js'))
   ? path.resolve(rootDir, 'functions', 'index.js')
   : path.resolve('PROJECT-main', 'functions', 'index.js');
 const funcContent = fs.readFileSync(funcPath, 'utf8');
+// Check the deployed configuration contract without loading credential values.
+for (const name of ['createRazorpayOrder', 'verifyRazorpayPayment']) {
+  const start = funcContent.indexOf('exports.' + name + ' = onCall(');
+  const options = funcContent.slice(start, funcContent.indexOf('async (request)', start));
+  require('node:assert/strict').match(options, /secrets:\s*\[\s*"RAZORPAY_KEY_ID",\s*"RAZORPAY_KEY_SECRET"\s*\]/);
+}
+
 const callablesToCheck = [
   'createRazorpayOrder',
   'verifyRazorpayPayment',
@@ -46,18 +32,6 @@ for (const name of callablesToCheck) {
     console.error(`Check failed for ${name}`);
     process.exit(1);
   }
-}
-
-// Test 3: Verify booking.service.ts fallback
-const bookingPath = fs.existsSync(path.resolve(rootDir, 'src', 'services', 'booking.service.ts'))
-  ? path.resolve(rootDir, 'src', 'services', 'booking.service.ts')
-  : path.resolve('PROJECT-main', 'src', 'services', 'booking.service.ts');
-const bookingContent = fs.readFileSync(bookingPath, 'utf8');
-const hasResilienceFallback = bookingContent.includes('Razorpay checkout initialized');
-console.log('Booking Service Resilience Fallback:', hasResilienceFallback ? 'PASS' : 'FAIL');
-if (!hasResilienceFallback) {
-  console.error('Booking service fallback check failed');
-  process.exit(1);
 }
 
 // Test 4: Verify Checkout.jsx enforces mandatory orderId+signature pre-flight guard
