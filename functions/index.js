@@ -1122,6 +1122,29 @@ async function createServerNotification(userId, { bookingId, title, message, typ
 
 // ============================================================
 // Earlier order creation stored the binding only in the server-written payment record.
+function requireBookingTotal(booking) {
+  for (const value of [booking.totalAmount, booking.totalFare, booking.totalEstimate]) {
+    if (typeof value !== "number" && typeof value !== "string") continue;
+    const total = Number(value);
+    if (Number.isFinite(total) && total > 0) return total;
+  }
+  throw new HttpsError("failed-precondition", "Booking is missing authoritative total fare; contact support before paying.");
+}
+
+async function expectedOrderAmount(tx, booking, bookingId, orderId, currency, total) {
+  const record = (await tx.get(db.collection("payments").doc(bookingId))).data();
+  if (record?.amountInPaise != null) {
+    if (record.bookingId !== bookingId || record.userId !== booking.userId ||
+        (record.orderId || record.razorpayOrderId) !== orderId ||
+        record.currency !== currency || !Number.isSafeInteger(record.amountInPaise) ||
+        record.amountInPaise <= 0 || record.amountInPaise > Math.round(total * 100)) {
+      throw new HttpsError("failed-precondition", "Payment order details require reconciliation.");
+    }
+    return record.amountInPaise / 100;
+  }
+  return Number(booking.advanceAmount ?? booking.advanceFare ?? 0) || total;
+}
+
 async function storedBookingOrder(tx, booking, bookingId) {
   if (booking.orderId || booking.razorpayOrderId) return booking.orderId || booking.razorpayOrderId;
   const payment = (await tx.get(db.collection("payments").doc(bookingId))).data();
@@ -1193,7 +1216,7 @@ exports.createRazorpayOrder = onCall(
 
       // Authoritative Price Verification (Zero-Trust Anti-Tampering Protection)
       const authoritativeAdvance = Number(bookingData.advanceAmount ?? bookingData.advanceFare ?? 0);
-      const authoritativeTotal = Number(bookingData.totalAmount ?? bookingData.totalFare ?? 0);
+      const authoritativeTotal = requireBookingTotal(bookingData);
       const authoritativeBalance = Number(bookingData.balanceDue ?? bookingData.remainingBalance ?? 0);
 
       let validatedAmount = amount;
@@ -1207,7 +1230,7 @@ exports.createRazorpayOrder = onCall(
         validatedAmount = authoritativeTotal;
       } else if (isBalanceMatch) {
         validatedAmount = authoritativeBalance;
-      } else if (authoritativeAdvance > 0) {
+      } else {
         console.error("SAFE DIAGNOSTIC LOG — Price tampering rejected. Requested:", amount, "Authoritative advance:", authoritativeAdvance);
         throw new HttpsError(
           "invalid-argument",
@@ -1491,25 +1514,15 @@ exports.verifyRazorpayPayment = onCall(
         }
 
         // Requirement 3: Don't fall back to paidAmount for totalFare; throw if missing
-        const authoritativeTotal = Number(bookingData.totalAmount ?? bookingData.totalFare ?? 0);
-        if (!authoritativeTotal || authoritativeTotal <= 0) {
-          throw new HttpsError("failed-precondition", "Booking is missing authoritative total fare; cannot verify payment.");
-        }
+        const authoritativeTotal = requireBookingTotal(bookingData);
 
-        const authoritativeAdvance = Number(bookingData.advanceAmount ?? bookingData.advanceFare ?? 0);
-        const expectedAmount = authoritativeAdvance > 0 ? authoritativeAdvance : authoritativeTotal;
-
-        // Unconditional captured amount verification against expected booking payment
-        const capturedAmountRupees = paymentDetail.amount ? paymentDetail.amount / 100 : 0;
-        if (Math.abs(capturedAmountRupees - expectedAmount) > 1) {
-          throw new HttpsError(
-            "invalid-argument",
-            `Captured amount mismatch: gateway captured ₹${capturedAmountRupees}, but required booking amount is ₹${expectedAmount}`
-          );
-        }
-
-        const paidAmount = expectedAmount;
         const currency = bookingData.currency || "INR";
+        const expectedAmount = await expectedOrderAmount(transaction, bookingData, cleanBookingId, razorpayOrderId, currency, authoritativeTotal);
+        if (paymentDetail.status !== "captured" || paymentDetail.currency !== currency ||
+            !Number.isSafeInteger(paymentDetail.amount) || paymentDetail.amount !== Math.round(expectedAmount * 100)) {
+          throw new HttpsError("failed-precondition", "Captured payment does not match the stored order amount or currency.");
+        }
+        const paidAmount = paymentDetail.amount / 100;
         const balanceDue = Math.max(0, authoritativeTotal - paidAmount);
 
         // Atomic writes inside transaction
@@ -1861,17 +1874,14 @@ async function razorpayWebhookHandler(req, res) {
                 return { aborted: true, reason: "order_id_mismatch", status: 400 };
               }
 
-              // Requirement 1: reject if the booking's advanceAmount is missing or <= 0
-              const authoritativeAdvance = Number(currentBooking.advanceAmount ?? currentBooking.advanceFare ?? 0);
-              if (!authoritativeAdvance || authoritativeAdvance <= 0) {
-                console.error("SAFE DIAGNOSTIC LOG — Webhook rejected: missing or invalid advanceAmount on booking:", cleanBookingId);
-                return { aborted: true, reason: "missing_advance_amount", status: 400 };
+              const totalAmount = requireBookingTotal(currentBooking);
+              const authoritativeAdvance = await expectedOrderAmount(transaction, currentBooking, cleanBookingId, orderId, currency, totalAmount);
+              if (amountPaise > Math.round(authoritativeAdvance * 100)) {
+                return { aborted: true, reason: "amount_mismatch", status: 400 };
               }
 
-              const totalAmount = currentBooking.totalAmount || currentBooking.totalFare || amountRupees;
-
               // Anti-tampering underpayment check
-              if (amountRupees < (authoritativeAdvance - 1)) {
+              if (amountPaise < Math.round(authoritativeAdvance * 100)) {
                 console.warn("SAFE DIAGNOSTIC LOG — Webhook underpayment detected on booking:", cleanBookingId, {
                   received: amountRupees,
                   expectedAdvance: authoritativeAdvance,
