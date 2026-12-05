@@ -1215,8 +1215,12 @@ exports.createRazorpayOrder = onCall(
       }
 
       // Authoritative Price Verification (Zero-Trust Anti-Tampering Protection)
-      const authoritativeAdvance = Number(bookingData.advanceAmount ?? bookingData.advanceFare ?? 0);
       const authoritativeTotal = requireBookingTotal(bookingData);
+      const savedAdvance = [bookingData.advanceAmount, bookingData.advanceFare]
+        .map(Number).find(value => Number.isFinite(value) && value > 0);
+      const tier = Number(bookingData.advancePercent);
+      const authoritativeAdvance = savedAdvance ??
+        Math.round(authoritativeTotal * ([25, 50, 100].includes(tier) ? tier : 25) / 100);
       const authoritativeBalance = Number(bookingData.balanceDue ?? bookingData.remainingBalance ?? 0);
 
       let validatedAmount = amount;

@@ -64,6 +64,19 @@ async function main() {
   assert.equal(confirmed.status, "confirmed");
   assert.equal(confirmed.balanceDue, 7425);
   assert.equal(confirmed.amountPaid, 4435);
+  const estimated = db.collection("bookings").doc(randomUUID());
+  await estimated.set({ userId: auth.uid, status: "pending", totalEstimate: 11860 });
+  const startOrder = amount => createRazorpayOrder.run({ auth, data: { bookingId: estimated.id, amount } });
+  await assert.rejects(startOrder(100), /amount mismatch/);
+  const estimateOrder = await startOrder(2965);
+  assert.equal(estimateOrder.amountInPaise, 296500);
+  paidOrder = estimateOrder.orderId;
+  capturedPaise = 296500;
+  await verifyRazorpayPayment.run({ auth, data: {
+    bookingId: estimated.id, razorpayOrderId: paidOrder, razorpayPaymentId: "pay_test",
+    razorpaySignature: createHmac("sha256", process.env.RAZORPAY_KEY_SECRET).update(paidOrder + "|pay_test").digest("hex")
+  } });
+  assert.equal((await estimated.get()).data().balanceDue, 8895);
   console.log("New and legacy orders verified and confirmed.");
 }
 main().catch(err => { console.error(err); process.exitCode = 1; });
