@@ -77,33 +77,7 @@ export default function CheckoutPage() {
         incomingCheckoutData.bookingId === activeBookingId)
   );
 
-  const persistedCheckoutData = useMemo(() => {
-    if (isMatchingRoute && incomingCheckoutData) {
-      try {
-        sessionStorage.setItem(`zenera_checkout_${activeBookingId}`, JSON.stringify(incomingCheckoutData));
-      } catch (_) {}
-      return incomingCheckoutData;
-    }
-    if (activeBookingId) {
-      try {
-        const stored = sessionStorage.getItem(`zenera_checkout_${activeBookingId}`);
-        if (stored) return JSON.parse(stored);
-      } catch (_) {}
-    }
-    return null;
-  }, [incomingCheckoutData, activeBookingId, isMatchingRoute]);
-
-  const [booking, setBooking] = useState(() => {
-    if (persistedCheckoutData) {
-      if (import.meta.env.DEV) {
-        console.log("CHECKOUT loaded authoritative data directly from Fleets calculation:", persistedCheckoutData);
-        console.log("CHECKOUT displayed totalFare:", persistedCheckoutData?.totalFare || persistedCheckoutData?.totalAmount);
-        console.log("CHECKOUT displayed advanceAmount:", persistedCheckoutData?.advanceAmount);
-      }
-      return persistedCheckoutData;
-    }
-    return null;
-  });
+  const [booking, setBooking] = useState(null);
 
   const [customerPhone, setCustomerPhone] = useState(() => {
     if (isMatchingRoute && incomingCheckoutData) {
@@ -117,7 +91,7 @@ export default function CheckoutPage() {
     return "";
   });
 
-  const [loading, setLoading] = useState(!isMatchingRoute);
+  const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(null); // 'missing' | 'not-found' | 'unauthorized' | null
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentError, setPaymentError] = useState(null);
@@ -302,37 +276,8 @@ export default function CheckoutPage() {
       activeBookingId,
       (fetchedBooking) => {
         if (fetchedBooking) {
-          const effectiveData = persistedCheckoutData || incomingCheckoutData;
-          if (effectiveData && (effectiveData.id === activeBookingId || effectiveData.bookingId === activeBookingId)) {
-            // Prioritize authoritative pricing calculated from Fleets page
-            setBooking({
-              ...fetchedBooking,
-              baseFare: effectiveData.baseFare ?? fetchedBooking.baseFare,
-              baseVehicleFare: effectiveData.baseVehicleFare ?? fetchedBooking.baseVehicleFare,
-              driverAllowance: effectiveData.driverAllowance ?? fetchedBooking.driverAllowance,
-              totalAllowance: effectiveData.totalAllowance ?? fetchedBooking.totalAllowance,
-              platformFee: effectiveData.platformFee ?? fetchedBooking.platformFee ?? 95,
-              gst: effectiveData.gst ?? fetchedBooking.gst,
-              taxes: effectiveData.taxes ?? fetchedBooking.taxes,
-              totalFare: effectiveData.totalFare ?? fetchedBooking.totalFare,
-              totalAmount: effectiveData.totalAmount ?? fetchedBooking.totalAmount,
-              estimatedFare: effectiveData.estimatedFare ?? fetchedBooking.estimatedFare,
-              advanceAmount: effectiveData.advanceAmount ?? fetchedBooking.advanceAmount,
-              advancePercent: effectiveData.advancePercent ?? fetchedBooking.advancePercent,
-              balanceDue: effectiveData.balanceDue ?? fetchedBooking.balanceDue,
-              remainingBalance: effectiveData.remainingBalance ?? fetchedBooking.remainingBalance,
-              tripDays: effectiveData.tripDays ?? fetchedBooking.tripDays,
-              actualDistanceKm: effectiveData.actualDistanceKm ?? fetchedBooking.actualDistanceKm,
-              routeDistanceKm: effectiveData.routeDistanceKm ?? fetchedBooking.routeDistanceKm,
-              billableDistanceKm: effectiveData.billableDistanceKm ?? fetchedBooking.billableDistanceKm,
-              kmIncluded: effectiveData.kmIncluded ?? fetchedBooking.kmIncluded,
-              ratePerKm: effectiveData.ratePerKm ?? fetchedBooking.ratePerKm,
-              pricePerKm: effectiveData.pricePerKm ?? fetchedBooking.pricePerKm,
-              time: effectiveData.time ?? fetchedBooking.time,
-            });
-          } else {
-            setBooking(fetchedBooking);
-          }
+          const quote = fetchedBooking.checkoutQuote;
+          setBooking(quote ? { ...fetchedBooking, ...quote } : fetchedBooking);
           if (fetchedBooking.customerPhone || fetchedBooking.phone || fetchedBooking.phoneNumber) {
             setCustomerPhone(fetchedBooking.customerPhone || fetchedBooking.phone || fetchedBooking.phoneNumber);
           }
@@ -372,20 +317,15 @@ export default function CheckoutPage() {
             });
           }
         } else {
-          // If not found in Firestore and no router booking in state, show not-found
-          setBooking((prev) => {
-            if (!prev) setFetchError("not-found");
-            return prev;
-          });
+          setBooking(null);
+          setFetchError("not-found");
         }
         setLoading(false);
       },
       (err) => {
         console.error("SAFE DIAGNOSTIC LOG — CheckoutPage booking fetch error:", err);
-        setBooking((prev) => {
-          if (!prev) setFetchError("not-found");
-          return prev;
-        });
+        setBooking(null);
+        setFetchError("not-found");
         setLoading(false);
       }
     );
@@ -529,11 +469,9 @@ export default function CheckoutPage() {
     parseAmount(fareDetails?.advancePercent) ||
     25;
 
-  const payableNow =
-    parseAmount(booking?.advanceAmount) ||
-    parseAmount(booking?.advanceFare) ||
-    parseAmount(fareDetails?.advance) ||
-    (totalAmount > 0 ? Math.round((totalAmount * advancePercent) / 100) : 0);
+  const hasBookingQuote = Boolean(booking?.checkoutQuote && activeBookingId &&
+    (booking.id === activeBookingId || booking.bookingId === activeBookingId));
+  const payableNow = hasBookingQuote ? booking.checkoutQuote.advanceAmount : 0;
 
   // Trigger Razorpay Payment Flow
   const handleInitiatePayment = async (phoneParam) => {
@@ -844,6 +782,8 @@ export default function CheckoutPage() {
             </div>
           </div>
 
+        ) : booking && !booking.checkoutQuote ? (
+          <p role="alert">This booking has no saved payment quote. Please contact support before paying.</p>
         ) : fetchError === "unauthorized" ? (
 
           /* Unauthorized Access State */
@@ -930,11 +870,11 @@ export default function CheckoutPage() {
       </main>
 
       {/* Mobile Sticky Bottom Payment Bar */}
-      <CheckoutMobileBar
+      {hasBookingQuote && <CheckoutMobileBar
         payableNow={payableNow}
         onInitiatePayment={handleInitiatePayment}
         isProcessing={isProcessing}
-      />
+      />}
 
       {/* Payment Status Modal (Processing, Failed, Pending) */}
       <CheckoutStatusModal

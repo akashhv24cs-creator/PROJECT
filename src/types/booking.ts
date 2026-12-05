@@ -18,6 +18,13 @@ export interface ItineraryPoint {
 }
 
 export interface SanitizedBooking {
+  checkoutQuote?: {
+    totalFare: number;
+    totalAmount: number;
+    advancePercent: number;
+    advanceAmount: number;
+    balanceDue: number;
+  };
   id: string;
   bookingId?: string;
   customerName?: string;

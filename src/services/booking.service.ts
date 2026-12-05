@@ -214,8 +214,25 @@ export const sanitizeBookingData = (id: string, rawData: any): SanitizedBooking 
         ? data.balanceDue
         : undefined;
 
+  // Checkout uses the same stored fields and tier policy as createRazorpayOrder.
+  // Other booking views can still display estimates for historical records.
+  const positiveStoredNumber = (values: unknown[]) => values
+    .filter(value => typeof value === "number" || typeof value === "string")
+    .map(Number)
+    .find(value => Number.isFinite(value) && value > 0);
+  const storedTotal = positiveStoredNumber([rawData?.totalAmount, rawData?.totalFare, rawData?.totalEstimate]);
+  const tier = Number(rawData?.advancePercent);
+  const checkoutPercent = [25, 50, 100].includes(tier) ? tier : 25;
+  const checkoutAdvance = positiveStoredNumber([rawData?.advanceAmount, rawData?.advanceFare])
+    ?? Math.round((storedTotal ?? 0) * checkoutPercent / 100);
+
   return {
     id,
+    checkoutQuote: storedTotal && checkoutAdvance > 0 ? {
+      totalFare: storedTotal, totalAmount: storedTotal,
+      advancePercent: checkoutPercent, advanceAmount: checkoutAdvance,
+      balanceDue: Math.max(0, storedTotal - checkoutAdvance),
+    } : undefined,
     bookingId: data.bookingId || id,
     customerName: data.customerName || data.contactName || data.name || data.userName || undefined,
     contactName: data.contactName || data.customerName || undefined,
