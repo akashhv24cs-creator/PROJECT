@@ -22,6 +22,7 @@ const SUPPORTED_ROUTE_PREFIXES = [
 
 const EXCLUDED_ROUTE_PREFIXES = [
   "/admin",
+  "/zenera-control-7x9p",
   "/api",
   "/login",
   "/firebase-test",

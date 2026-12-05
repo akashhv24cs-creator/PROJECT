@@ -37,7 +37,6 @@ const PackageDetail = lazy(() => import("./src/pages/PackageDetail.jsx"));
 const AboutUsPage = lazy(() => import("./src/pages/AboutUs.jsx"));
 const ContactUsPage = lazy(() => import("./src/pages/ContactUs.jsx"));
 const PolicyPage = lazy(() => import("./src/pages/PolicyPage.jsx"));
-const AdminCancellationsPage = lazy(() => import("./src/pages/AdminCancellations.jsx"));
 const AdminDashboard = lazy(() => import("./src/admin/AdminDashboard.jsx"));
 const AdminAuthGuard = lazy(() => import("./src/admin/AdminAuthGuard.jsx"));
 
@@ -244,22 +243,6 @@ export default function App() {
           <Route path="/privacy-policy" element={<PolicyPage tab="privacy" />} />
           <Route path="/cancellation-policy" element={<PolicyPage tab="cancellation" />} />
           <Route path="/refund-policy" element={<PolicyPage tab="cancellation" />} />
-          <Route
-            path="/admin/cancellations"
-            element={
-              <AdminAuthGuard>
-                <AdminCancellationsPage />
-              </AdminAuthGuard>
-            }
-          />
-          <Route
-            path="/admin"
-            element={
-              <AdminAuthGuard>
-                <AdminDashboard />
-              </AdminAuthGuard>
-            }
-          />
           <Route
             path="/zenera-control-7x9p/*"
             element={
