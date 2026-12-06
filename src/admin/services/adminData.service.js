@@ -191,7 +191,7 @@ export function normalizeAdminBooking(id, raw = {}, usersMap = {}) {
     advanceAmount = 0;
   }
 
-  const balanceDue = Math.max(0, totalFare - advanceAmount);
+
 
   // 6. Statuses & Cancellation Resolution (Supports both Flat & Nested Cancellation formats)
   const rawStatus = String(data.status || data.bookingStatus || "pending").toLowerCase().trim();
@@ -254,6 +254,15 @@ export function normalizeAdminBooking(id, raw = {}, usersMap = {}) {
   } else {
     paymentStatus = "pending";
   }
+
+  // A selected deposit is a quote until payment is recorded.
+  const amountPaid = parseAmount(data.amountPaid) ??
+    (paymentStatus === "completed" || paymentStatus === "refunded"
+      ? advanceAmount
+      : status === "pending" || paymentStatus === "failed" || data.previousStatus === "pending"
+        ? 0
+        : undefined);
+  const balanceDue = Math.max(0, totalFare - (amountPaid ?? advanceAmount));
 
   const packageId = data.packageId || null;
   const packageName = data.packageName || (packageId ? (data.route || destination) : null);
@@ -340,6 +349,7 @@ export function normalizeAdminBooking(id, raw = {}, usersMap = {}) {
     passengers,
     totalFare,
     advanceAmount,
+    amountPaid,
     advancePercent,
     balanceDue,
     status,
@@ -347,7 +357,7 @@ export function normalizeAdminBooking(id, raw = {}, usersMap = {}) {
     paymentStatus,
     paymentMethod: data.paymentMethod || "Razorpay",
     paymentId: data.paymentId || data.razorpayPaymentId || null,
-    razorpayOrderId: data.razorpayOrderId || null,
+    razorpayOrderId: data.razorpayOrderId || data.orderId || null,
     bookingSource,
     isDirectSale: Boolean(data.isDirectSale),
     packageId,
@@ -553,7 +563,7 @@ export function calculateRefundPolicyEstimate(booking) {
     0
   );
 
-  if (collectedAmount === 0) {
+  if (collectedAmount === 0 && booking.amountPaid == null) {
     const pStat = String(booking.paymentStatus || "").toLowerCase();
     const bStat = String(booking.status || "").toLowerCase();
     if (pStat === "completed" || pStat === "paid" || bStat === "confirmed" || booking.isDirectSale) {

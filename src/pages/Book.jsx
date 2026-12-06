@@ -362,7 +362,7 @@ export default function BookPage() {
   const [advancePercent, setAdvancePercent] = useState(() => {
     return typeof cachedDraft?.advancePercent === "number" ? cachedDraft.advancePercent : 25;
   });
-  const [backendEstimate, setBackendEstimate] = useState(null);
+  const [receivedEstimate, setBackendEstimate] = useState(null);
   const [isEstimating, setIsEstimating] = useState(false);
 
   // 5. Booking submission state
@@ -444,6 +444,9 @@ export default function BookPage() {
     if (!tripStartDate || !tripEndDate) return 0;
     return calculateTripDays(tripStartDate, tripEndDate);
   }, [tripStartDate, tripEndDate]);
+
+  // Discard the previous duration immediately when either date changes.
+  const backendEstimate = receivedEstimate?.tripDays === tripDaysCount ? receivedEstimate : null;
 
   // Authoritative Normalized Route Itinerary & Road Distance Calculation (instant sync baseline)
   const syncAuthoritativeRoute = useMemo(() => {
@@ -552,12 +555,13 @@ export default function BookPage() {
 
   // Fetch Authoritative Backend Pricing
   const fetchBackendFareEstimate = useCallback(async () => {
+    const requestId = ++estimateRequestIdRef.current;
+    setBackendEstimate(null);
     if (!selectedVehicle || !currentDestination || !tripStartDate || !tripEndDate) {
-      setBackendEstimate(null);
+      setIsEstimating(false);
       return;
     }
 
-    const requestId = ++estimateRequestIdRef.current;
     setIsEstimating(true);
 
     try {

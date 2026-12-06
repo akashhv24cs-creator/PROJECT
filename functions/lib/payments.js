@@ -511,6 +511,8 @@ async function computeBackendTripFare(params = {}) {
     pricePerKm,
     dailyAllowance: dailyAllowanceRate,
     tripDays,
+    orderedItinerary,
+    legs,
     actualDistanceKm: routeDistanceKm,
     routeDistanceKm,
     billableDistanceKm,

@@ -2183,7 +2183,7 @@ exports.getPaymentStatus = onCall(
 // 3. `createBooking`
 // ============================================================
 
-exports.createBooking = onCall(
+const bookingCallable = (isWeb) => onCall(
   {
     region: "us-central1",
     cors: true,
@@ -2314,6 +2314,12 @@ exports.createBooking = onCall(
       endDate: requestedEndDate,
       status: "pending",
       tripDays: fare.tripDays,
+      ...(isWeb ? {
+        bookingChannel: "Website",
+        totalEstimate: finalTotal,
+        amountPaid: 0,
+        paymentStatus: "pending",
+      } : {}),
       totalAmount: finalTotal,
       estimatedFare: finalTotal,
       totalFare: finalTotal,
@@ -2487,6 +2493,10 @@ exports.createBooking = onCall(
     };
   }
 );
+
+// Deploy this callable independently for the website.
+exports.createBooking = bookingCallable(false);
+exports.createWebBooking = bookingCallable(true);
 
 // Helper for parsing trip start date & time on server in IST (+05:30)
 function parseTripStartDateTimeServer(booking) {

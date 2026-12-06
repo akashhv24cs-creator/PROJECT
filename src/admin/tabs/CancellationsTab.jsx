@@ -387,7 +387,7 @@ export default function CancellationsTab({
                       {formatINR(booking.totalFare)}
                     </span>
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium block">
-                      Advance Paid: {formatINR(refundEstimate ? refundEstimate.collectedAmount : booking.advanceAmount)}
+                      Advance Paid: {formatINR(refundEstimate?.collectedAmount ?? booking.amountPaid ?? 0)}
                     </span>
                   </div>
                 </div>

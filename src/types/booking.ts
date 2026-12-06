@@ -63,6 +63,7 @@ export interface SanitizedBooking {
   tripTime?: string;
   status: string;
   tripDays?: number;
+  amountPaid?: number;
   advancePaidPercent?: number;
   advancePercent?: number;
   totalAmount?: number;

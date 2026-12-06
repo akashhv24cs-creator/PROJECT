@@ -464,7 +464,7 @@ export default function AdminDashboard() {
 
       {/* 3. Slide-over Booking Details Drawer */}
       <BookingDetailsDrawer
-        booking={selectedBooking}
+        booking={bookings.find((booking) => booking.id === selectedBooking?.id) ?? selectedBooking}
         isOpen={Boolean(selectedBooking)}
         onClose={() => setSelectedBooking(null)}
       />

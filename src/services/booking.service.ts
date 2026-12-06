@@ -12,7 +12,7 @@ import {
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions, auth } from "../config/firebase";
-import { calculateAuthoritativeFare } from "../data/fleets";
+import { calculateAuthoritativeFare, calculateTripDays } from "./fleet.service";
 import { calculateFareWithGST } from "../utils/fareCalculation";
 import { calculateCancellationEstimate, getTripStartDateTime } from "../utils/cancellationPolicy";
 import type {
@@ -270,6 +270,7 @@ export const sanitizeBookingData = (id: string, rawData: any): SanitizedBooking 
     totalAmount: totalAmount,
     estimatedFare: totalAmount,
     totalFare: totalAmount,
+    amountPaid: typeof data.amountPaid === "number" ? data.amountPaid : undefined,
     advanceAmount: advanceAmount,
     balanceDue: balanceDue,
     baseFare: typeof data.baseFare === "number" ? data.baseFare : undefined,
@@ -421,11 +422,14 @@ export const estimateTripCost = async (
     const callable = httpsCallable<any, any>(functions, "estimateTripCost");
     const callableRes = await callable(requestPayload);
     const est = callableRes?.data?.estimate || callableRes?.data;
-    if (est && typeof (est.baseFare || est.baseVehicleFare || est.totalEstimate) === "number") {
+    // A legacy estimate may count nights. Recalculate the entire quote below
+    // when its duration differs, including mileage and daily allowance.
+    const tripDays = calculateTripDays(params.startDate, params.endDate);
+    if (est && Number(est.tripDays) === tripDays &&
+        typeof (est.baseFare || est.baseVehicleFare || est.totalEstimate) === "number") {
       const baseCharges = Number(est.baseFare || est.baseVehicleFare) || 0;
       const driverAllowance = Number(est.driverAllowance || est.totalAllowance) || 0;
       const calculated = baseCharges > 0 ? calculateFareWithGST(baseCharges, driverAllowance) : null;
-      const tripDays = Number(est.tripDays) || 1;
       const minKmPerDay = Number(est.minKmPerDay) || 300;
       const packageKm = Number(est.kmIncluded || est.minimumDistanceKm || est.minimumBillableKm) || (minKmPerDay * tripDays);
 
@@ -658,7 +662,7 @@ export const createBooking = async (
       ]);
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(selection));
       const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-      payload.idempotencyKey = "web_v2_" + hex;
+      payload.idempotencyKey = "web_v3_" + hex;
     }
 
 
@@ -672,7 +676,7 @@ export const createBooking = async (
       });
     }
 
-    const callable = httpsCallable<any, any>(functions, "createBooking");
+    const callable = httpsCallable<any, any>(functions, "createWebBooking");
     const callableResponse = await callable(payload);
     const result = callableResponse?.data;
 

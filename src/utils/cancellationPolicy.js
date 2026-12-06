@@ -227,7 +227,7 @@ export function calculateCancellationEstimate(booking, referenceTime = new Date(
   );
 
   // If amountPaid is not set, but booking has completed payment status or was confirmed, resolve collected fare
-  if (amountPaid === 0) {
+  if (amountPaid === 0 && booking.amountPaid == null) {
     const pStat = String(booking.paymentStatus || "").toLowerCase();
     const bStat = String(booking.status || "").toLowerCase();
     if (pStat === "completed" || pStat === "paid" || bStat === "confirmed" || booking.isDirectSale) {

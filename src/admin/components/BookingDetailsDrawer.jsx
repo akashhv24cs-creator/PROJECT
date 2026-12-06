@@ -260,14 +260,21 @@ export default function BookingDetailsDrawer({ booking, isOpen, onClose }) {
               </div>
 
               <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-slate-500">Advance Amount Paid</span>
+                <span className="text-slate-500">Selected advance ({booking.advancePercent}%)</span>
                 <span className="font-bold font-mono text-emerald-600 dark:text-emerald-400">
                   {formatINR(booking.advanceAmount)}
                 </span>
               </div>
 
               <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-slate-500">Balance Due to Chauffeur</span>
+                <span className="text-slate-500">Amount collected</span>
+                <span className="font-bold font-mono">
+                  {booking.amountPaid == null ? "Unverified" : formatINR(booking.amountPaid)}
+                </span>
+              </div>
+
+              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span className="text-slate-500">Outstanding fare</span>
                 <span className="font-bold font-mono text-amber-600 dark:text-amber-400">
                   {formatINR(booking.balanceDue)}
                 </span>
