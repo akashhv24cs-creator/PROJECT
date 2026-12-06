@@ -469,7 +469,13 @@ export default function CheckoutPage() {
     parseAmount(fareDetails?.advancePercent) ||
     25;
 
-  const hasBookingQuote = Boolean(booking?.checkoutQuote && activeBookingId &&
+  const selectedQuote = isMatchingRoute ? location.state?.checkoutData : null;
+  const quoteMismatch = selectedQuote && booking?.checkoutQuote && (
+    (selectedQuote.advancePercent != null && Number(selectedQuote.advancePercent) !== booking.checkoutQuote.advancePercent) ||
+    (selectedQuote.advanceAmount != null && Number(selectedQuote.advanceAmount) !== booking.checkoutQuote.advanceAmount) ||
+    (selectedQuote.totalAmount != null && Number(selectedQuote.totalAmount) !== booking.checkoutQuote.totalAmount)
+  );
+  const hasBookingQuote = Boolean(!quoteMismatch && booking?.checkoutQuote && activeBookingId &&
     (booking.id === activeBookingId || booking.bookingId === activeBookingId));
   const payableNow = hasBookingQuote ? booking.checkoutQuote.advanceAmount : 0;
 
@@ -782,6 +788,8 @@ export default function CheckoutPage() {
             </div>
           </div>
 
+        ) : quoteMismatch ? (
+          <p role="alert">The saved fare or advance differs from your selection. Please return to the fare page and review your booking before paying.</p>
         ) : booking && !booking.checkoutQuote ? (
           <p role="alert">This booking has no saved payment quote. Please contact support before paying.</p>
         ) : fetchError === "unauthorized" ? (

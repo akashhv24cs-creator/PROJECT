@@ -594,7 +594,7 @@ export const createBooking = async (
     let fareCalc: any = null;
     if (baseCharges > 0) {
       try {
-        fareCalc = calculateFareWithGST(baseCharges, driverAllowance);
+        fareCalc = calculateFareWithGST(baseCharges, driverAllowance, params.advancePercent ?? 25);
       } catch (_) {}
     }
 
@@ -647,7 +647,19 @@ export const createBooking = async (
     if (typeof params.tripDays === "number") payload.tripDays = params.tripDays;
     if (Array.isArray(params.routeLegs)) payload.routeLegs = params.routeLegs;
     if (Array.isArray(params.legs)) payload.legs = params.legs;
-    if (params.idempotencyKey) payload.idempotencyKey = params.idempotencyKey;
+    if (params.idempotencyKey) {
+      // The callable truncates keys to 128 characters. Hash the full selection
+      // so a long pickup address cannot hide a changed schedule or advance.
+      const selection = JSON.stringify([
+        params.idempotencyKey, payload.vehicleType, payload.vehicleId,
+        payload.startLocation, payload.majorDestinations, payload.detailedDestinations,
+        payload.tripType, cleanStartDate, cleanEndDate, payload.time,
+        payload.advancePercent ?? 25, payload.totalAmount ?? payload.totalFare,
+      ]);
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(selection));
+      const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      payload.idempotencyKey = "web_v2_" + hex;
+    }
 
 
     if (import.meta.env.DEV) {
