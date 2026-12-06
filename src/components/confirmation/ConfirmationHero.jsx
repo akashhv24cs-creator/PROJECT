@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { formatDate, formatTime, getStatusConfig } from "../bookings/bookingUtils";
+import { formatDate, formatPickupTime, getStatusConfig } from "../bookings/bookingUtils";
 
 export default function ConfirmationHero({
   bookingId,
@@ -49,7 +49,7 @@ export default function ConfirmationHero({
       // Travel Dates & Times
       if (booking.requestedStartDate) {
         const depDate = formatDate(booking.requestedStartDate);
-        const depTime = formatTime(booking.requestedStartDate);
+        const depTime = formatPickupTime(booking);
         lines.push(`*Departure:* ${depDate}${depTime ? ` at ${depTime}` : ""}`);
       }
       if (booking.requestedEndDate) {

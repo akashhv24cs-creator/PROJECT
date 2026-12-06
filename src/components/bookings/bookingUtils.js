@@ -201,6 +201,9 @@ export const formatTime = (ts) => {
   }
 };
 
+export const formatPickupTime = (booking) =>
+  formatTime(booking.time || booking.tripTime || booking.departureTime || booking.requestedStartDate);
+
 export const formatDateTime = (ts) => {
   try {
     const d = parseDate(ts);

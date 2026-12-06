@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import {
   getStatusConfig,
   formatDate,
-  formatTime,
+  formatPickupTime,
   formatDateTime,
   getDestinationImage,
   getVehicleInfo,
@@ -205,7 +205,7 @@ export default function BookingDetailsDrawer({
                         {startCity}
                       </h4>
                       <span className="font-mono text-xs font-bold text-orange">
-                        {formatTime(booking.requestedStartDate)}
+                        {formatPickupTime(booking)}
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400">

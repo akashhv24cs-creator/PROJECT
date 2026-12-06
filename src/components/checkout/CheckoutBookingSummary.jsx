@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import CheckoutPriceBreakdown from "./CheckoutPriceBreakdown";
-import { formatDate, formatTime } from "../bookings/bookingUtils";
+import { formatDate, formatPickupTime } from "../bookings/bookingUtils";
 import { calculateAuthoritativeFare } from "../../services/fleet.service";
 import { calculateFareWithGST, validateFareDetails } from "../../utils/fareCalculation";
 
@@ -246,7 +246,7 @@ export default function CheckoutBookingSummary({ booking }) {
           </div>
 
           <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono">
-            <span>{booking.time || booking.tripTime || formatTime(booking.requestedStartDate)}</span>
+            <span>{formatPickupTime(booking)}</span>
             <span className="text-[10px] text-slate-400 uppercase font-sans">Non-Stop Express</span>
             <span>Est. Arrival</span>
           </div>

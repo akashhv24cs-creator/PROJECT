@@ -1,4 +1,4 @@
-import { formatDate, formatTime, getStatusConfig } from "../bookings/bookingUtils";
+import { formatDate, formatPickupTime, getStatusConfig } from "../bookings/bookingUtils";
 
 export default function CancellationTripDetails({ booking }) {
   if (!booking) return null;
@@ -54,7 +54,7 @@ export default function CancellationTripDetails({ booking }) {
               {startCity}
             </h4>
             <p className="text-xs font-mono text-orange font-bold">
-              {formatTime(booking.requestedStartDate)}
+              {formatPickupTime(booking)}
             </p>
           </div>
 

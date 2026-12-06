@@ -1,4 +1,4 @@
-import { formatDate, formatTime, formatDateTime, getVehicleInfo } from "../bookings/bookingUtils";
+import { formatDate, formatPickupTime, formatDateTime, getVehicleInfo } from "../bookings/bookingUtils";
 
 export default function TripInfoGrid({ booking }) {
   if (!booking) return null;
@@ -11,7 +11,7 @@ export default function TripInfoGrid({ booking }) {
     {
       label: "Travel Date",
       primary: formatDate(booking.requestedStartDate),
-      secondary: formatTime(booking.requestedStartDate),
+      secondary: formatPickupTime(booking),
       accent: "text-orange",
     },
     {

@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import {
   getStatusConfig,
   formatDate,
-  formatTime,
+  formatPickupTime,
   getDestinationImage,
   getVehicleInfo,
 } from "../bookings/bookingUtils";
@@ -87,7 +87,7 @@ export default function TripSummaryCard({ booking }) {
             {startCity}
           </p>
           <span className="text-xs text-orange font-bold">
-            {formatTime(booking.requestedStartDate)}
+            {formatPickupTime(booking)}
           </span>
         </div>
 

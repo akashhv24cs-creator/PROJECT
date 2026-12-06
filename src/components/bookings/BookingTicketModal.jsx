@@ -2,7 +2,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   getStatusConfig,
   formatDate,
-  formatTime,
+  formatPickupTime,
   formatDateTime,
   getVehicleInfo,
 } from "./bookingUtils";
@@ -141,7 +141,7 @@ export default function BookingTicketModal({ isOpen, booking, onClose }) {
                     Departure Time
                   </span>
                   <span className="font-bold text-orange block">
-                    {formatTime(booking.requestedStartDate)}
+                    {formatPickupTime(booking)}
                   </span>
                 </div>
 

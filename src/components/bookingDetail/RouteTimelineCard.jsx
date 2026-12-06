@@ -1,4 +1,4 @@
-import { formatDate, formatTime } from "../bookings/bookingUtils";
+import { formatDate, formatPickupTime } from "../bookings/bookingUtils";
 
 export default function RouteTimelineCard({ booking }) {
   if (!booking) return null;
@@ -9,7 +9,7 @@ export default function RouteTimelineCard({ booking }) {
     (Array.isArray(booking.majorDestinations) && booking.majorDestinations[0]) ||
     "Outstation Destination";
 
-  const departureTime = formatTime(booking.requestedStartDate);
+  const departureTime = formatPickupTime(booking);
   const departureDate = formatDate(booking.requestedStartDate);
   const returnDate = booking.requestedEndDate ? formatDate(booking.requestedEndDate) : null;
 

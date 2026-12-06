@@ -1,5 +1,5 @@
 import { useAuth } from "../../hooks/useAuth";
-import { formatDate, formatTime } from "../bookings/bookingUtils";
+import { formatDate, formatPickupTime } from "../bookings/bookingUtils";
 
 export default function ConfirmationTicketCard({ booking, onDownloadTicket }) {
   const { userProfile, currentUser } = useAuth();
@@ -80,7 +80,7 @@ export default function ConfirmationTicketCard({ booking, onDownloadTicket }) {
 
           <div className="col-span-2 sm:col-span-1">
             <span className="text-[10px] font-bold text-slate-400 uppercase block">Departure</span>
-            <p className="font-bold text-orange">{formatTime(booking.requestedStartDate)} · {formatDate(booking.requestedStartDate)}</p>
+            <p className="font-bold text-orange">{formatPickupTime(booking)} · {formatDate(booking.requestedStartDate)}</p>
           </div>
         </div>
 

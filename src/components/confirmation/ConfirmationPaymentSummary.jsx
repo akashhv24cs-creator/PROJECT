@@ -79,13 +79,12 @@ export default function ConfirmationPaymentSummary({
 
   const paymentMethod = latestPayment?.method || "Razorpay Secure Gateway";
   const transactionId =
-    latestPayment?.id ||
     latestPayment?.razorpayPaymentId ||
+    latestPayment?.paymentId ||
     booking.razorpayPaymentId ||
     booking.paymentId ||
-    booking.razorpayOrderId ||
-    booking.orderId ||
-    `RZP-${(booking.bookingId || booking.id || "123456").slice(-8).toUpperCase()}`;
+    booking.transactionReference ||
+    (latestPayment?.id?.startsWith?.("pay_") ? latestPayment.id : "Unavailable");
 
   const paymentDate = latestPayment?.createdAt || booking.createdAt || new Date();
 
