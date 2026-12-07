@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../hooks/useAuth";
 import { useTheme } from "../context/ThemeContext";
 import { usePageSEO } from "../hooks/usePageSEO";
-import { estimateTripCost, createBooking } from "../services/booking.service";
+import { estimateTripCost } from "../services/booking.service";
 import {
   DESTINATIONS,
   searchDestinationsAndStops,
@@ -366,7 +366,8 @@ export default function BookPage() {
   const [isEstimating, setIsEstimating] = useState(false);
 
   // 5. Booking submission state
-  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [checkoutError, setCheckoutError] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [routeNotice, setRouteNotice] = useState("");
 
@@ -807,43 +808,42 @@ export default function BookPage() {
   };
 
   // Continue to checkout handler
-  const handleProceedToBooking = async () => {
-    if (isSubmitting) return;
-    setErrorMessage("");
+  const handleProceedToBooking = () => {
+    setCheckoutError("");
 
     if (!pickupLocation?.trim()) {
-      setErrorMessage("Please enter your pickup location.");
+      setCheckoutError("Please enter your pickup location.");
       return;
     }
 
     if (!currentDestination) {
-      setErrorMessage("Please select a destination above before proceeding to booking.");
+      setCheckoutError("Please select a destination above before proceeding to booking.");
       return;
     }
 
     if (!tripStartDate) {
-      setErrorMessage("Please select a start date for your trip.");
+      setCheckoutError("Please select a start date for your trip.");
       return;
     }
 
     const todayStr = getTodayDateStr();
     if (tripStartDate < todayStr) {
-      setErrorMessage("Start date cannot be in the past. Please select today or an upcoming date.");
+      setCheckoutError("Start date cannot be in the past. Please select today or an upcoming date.");
       return;
     }
 
     if (!tripEndDate) {
-      setErrorMessage("Please select an end date for your trip.");
+      setCheckoutError("Please select an end date for your trip.");
       return;
     }
 
     if (tripEndDate < tripStartDate) {
-      setErrorMessage("End date cannot be earlier than your start date.");
+      setCheckoutError("End date cannot be earlier than your start date.");
       return;
     }
 
     if (!tripTime) {
-      setErrorMessage("Please select a pickup time for your trip.");
+      setCheckoutError("Please select a pickup time for your trip.");
       return;
     }
 
@@ -852,7 +852,7 @@ export default function BookPage() {
       if (!stop.isPrimary) {
         const check = validateCustomStopAgainstRoute(stop, primaryWaypoints);
         if (!check.isValid) {
-          setErrorMessage(
+          setCheckoutError(
             check.reason ||
             `Stop "${stop.name}" is too far from your selected route. Please remove it to proceed.`
           );
@@ -862,7 +862,7 @@ export default function BookPage() {
     }
 
     if (isSameLocation(pickupLocation, currentDestination)) {
-      setErrorMessage(
+      setCheckoutError(
         "Pickup origin and destination cannot be the same location. Please select an outstation destination."
       );
       return;
@@ -870,12 +870,21 @@ export default function BookPage() {
 
     if (!agreedToTerms) {
       setTermsError(true);
-      setErrorMessage("Please read and tick the box to agree to the Terms & Conditions and Fare Policy.");
+      setCheckoutError("Please read and tick the box to agree to the Terms & Conditions and Fare Policy.");
       return;
     }
 
     const startDateTime = new Date(`${tripStartDate}T${tripTime}:00`);
     const endDateTime = new Date(`${tripEndDate}T20:00:00`);
+
+    if (!Number.isFinite(startDateTime.getTime()) || !Number.isFinite(endDateTime.getTime())) {
+      setCheckoutError("Please select valid travel dates and a pickup time.");
+      return;
+    }
+    if (!selectedVehicle || !activeFareLedger || !(totalAmount > 0)) {
+      setCheckoutError("Please select a vehicle with an available fare before continuing.");
+      return;
+    }
 
     const bookingPayload = {
       vehicleId: selectedVehicle.id,
@@ -955,123 +964,7 @@ export default function BookPage() {
       return;
     }
 
-    setIsSubmitting(true);
-
-    try {
-      if (import.meta.env.DEV) {
-        console.log("SAFE DIAGNOSTIC LOG — Fare Calculated:", {
-          distance: activeFareLedger.actualDistanceKm || authoritativeRoute.totalDistanceKm,
-          baseFare: activeFareLedger.baseFare || activeFareLedger.baseVehicleFare,
-          taxes: activeFareLedger.gst || activeFareLedger.gstAmount,
-          discounts: 0,
-          totalFare: totalAmount,
-          advanceFare: calculatedAdvanceAmount,
-        });
-
-        console.log("SAFE DIAGNOSTIC LOG — Booking Created:", {
-          baseFare: activeFareLedger.baseFare || activeFareLedger.baseVehicleFare,
-          taxes: activeFareLedger.gst || activeFareLedger.gstAmount,
-          totalFare: totalAmount,
-          source: pickupLocation,
-          destination: currentDestination.name,
-        });
-      }
-
-      const bookingResult = await createBooking(bookingPayload);
-
-      if (bookingResult.error || !bookingResult.bookingId) {
-        setErrorMessage(
-          bookingResult.error || "Unable to create your trip reservation on server. Please check your connection and try again."
-        );
-        return;
-      }
-
-      if (import.meta.env.DEV) {
-        console.log("SAFE DIAGNOSTIC LOG — Booking Saved:", {
-          bookingId: bookingResult.bookingId,
-          totalFare: totalAmount,
-          advanceAmount: calculatedAdvanceAmount,
-        });
-      }
-
-
-      const canonicalCheckoutData = {
-        id: bookingResult.bookingId,
-        bookingId: bookingResult.bookingId,
-        vehicleId: selectedVehicle.id,
-        selectedVehicleId: selectedVehicle.id,
-        vehicleType: selectedVehicle.vehicleType || selectedVehicle.name,
-        vehicleName: selectedVehicle.name,
-        category: selectedVehicle.category,
-        startLocation: pickupLocation,
-        pickupLocation: pickupLocation,
-        origin: pickupLocation,
-        destination: currentDestination.name,
-        majorDestinations: [currentDestination.name],
-        detailedDestinations: userStops.map((s) => s.name),
-        secondaryStops: userStops,
-        orderedItinerary: authoritativeRoute.orderedItinerary,
-        routeLegs: activeFareLedger.legs || authoritativeRoute.legs,
-        legs: activeFareLedger.legs || authoritativeRoute.legs,
-        startDate: tripStartDate,
-        endDate: tripEndDate,
-        requestedStartDate: tripStartDate,
-        requestedEndDate: tripEndDate,
-        startDateTime: startDateTime.toISOString(),
-        endDateTime: endDateTime.toISOString(),
-        time: tripTime,
-        tripTime: tripTime,
-        passengers: selectedVehicle.capacity || 4,
-        passengersCount: selectedVehicle.capacity || 4,
-        totalAmount: totalAmount,
-        totalFare: totalAmount,
-        estimatedFare: totalAmount,
-        advancePercent: advancePercent,
-        advanceAmount: calculatedAdvanceAmount,
-        balanceDue: calculatedBalanceDue,
-        remainingBalance: calculatedBalanceDue,
-        baseFare: fareDetails?.baseCharges || activeFareLedger.baseFare || activeFareLedger.baseVehicleFare,
-        baseVehicleFare: fareDetails?.baseCharges || activeFareLedger.baseVehicleFare || activeFareLedger.baseFare,
-        driverAllowance: fareDetails?.driverAllowance ?? (activeFareLedger.totalAllowance || activeFareLedger.driverAllowance),
-        totalAllowance: fareDetails?.driverAllowance ?? (activeFareLedger.totalAllowance || activeFareLedger.driverAllowance),
-        platformFee: fareDetails?.platformFee || activeFareLedger.platformFee || 95,
-        gst: fareDetails?.gst || activeFareLedger.gst || activeFareLedger.gstAmount,
-        taxes: fareDetails?.gst || activeFareLedger.gst || activeFareLedger.gstAmount,
-        discounts: 0,
-        actualDistanceKm: activeFareLedger.actualDistanceKm || authoritativeRoute.totalDistanceKm,
-        routeDistanceKm: activeFareLedger.routeDistanceKm || authoritativeRoute.totalDistanceKm,
-        minimumBillableKm: activeFareLedger.minimumBillableKm,
-        billableDistanceKm: activeFareLedger.billableDistanceKm,
-        kmIncluded: activeFareLedger.kmIncluded,
-        ratePerKm: activeFareLedger.vehicleRatePerKm || selectedVehicle.pricePerKm,
-        pricePerKm: activeFareLedger.pricePerKm || selectedVehicle.pricePerKm,
-        dailyAllowance: activeFareLedger.dailyAllowance || selectedVehicle.dailyAllowance,
-        minKmPerDay: activeFareLedger.minKmPerDay || selectedVehicle.minKmPerDay,
-        tripDays: activeFareLedger.tripDays,
-      };
-
-      if (import.meta.env.DEV) {
-        console.log("FARE PAGE checkoutData:", canonicalCheckoutData);
-      }
-
-      // Persist in sessionStorage for immediate retrieval upon direct reload or refresh
-      try {
-        sessionStorage.setItem(`zenera_checkout_${bookingResult.bookingId}`, JSON.stringify(canonicalCheckoutData));
-      } catch (_) {}
-
-      navigate(`/checkout/${bookingResult.bookingId}`, {
-        state: {
-          bookingId: bookingResult.bookingId,
-          checkoutData: canonicalCheckoutData,
-          booking: canonicalCheckoutData,
-        },
-      });
-    } catch (err) {
-      console.error("Booking error:", err);
-      setErrorMessage(err?.message || "Something went wrong while initiating booking. Please retry.");
-    } finally {
-      setIsSubmitting(false);
-    }
+    navigate("/checkout", { state: { guestBooking: bookingPayload } });
   };
 
   return (
@@ -1574,15 +1467,15 @@ export default function BookPage() {
                 )}
               </div>
 
+              {checkoutError && <p role="alert" className="text-sm font-semibold text-rose-600">{checkoutError}</p>}
+
               <button
                 type="button"
                 onClick={handleProceedToBooking}
-                disabled={isSubmitting || (isEstimating && !activeFareLedger)}
+                disabled={isEstimating && !activeFareLedger}
                 className="w-full py-3.5 px-4 rounded-xl bg-orange hover:bg-orangeLight text-white font-heading font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-orange/25 transition-all cursor-pointer disabled:opacity-60"
               >
-                {isSubmitting ? (
-                  <span>Securing Vehicle...</span>
-                ) : isEstimating ? (
+                {isEstimating && !activeFareLedger ? (
                   <span>Calculating Fare...</span>
                 ) : !currentDestination ? (
                   <span>Select Destination to Continue</span>
