@@ -143,19 +143,18 @@ export default function CheckoutPage() {
 
     // 3. Check if active booking ID is missing — attempt to restore guest booking draft
     if (!activeBookingId) {
-      let draft = null;
+      let draft = location.state?.guestBooking;
       try {
         const stored = sessionStorage.getItem("zenera_guest_booking_draft") || localStorage.getItem("zenera_guest_booking_draft");
-        if (stored) draft = JSON.parse(stored);
+        if (!draft && stored) draft = JSON.parse(stored);
       } catch (_) {}
-      if (!draft && location.state?.guestBooking) {
-        draft = location.state.guestBooking;
-      }
+
 
       if (draft && (draft.vehicleId || draft.vehicleType) && (draft.pickupLocation || draft.startLocation)) {
         setLoading(true);
         setFetchError(null);
 
+        let cancelled = false;
         (async () => {
           try {
             const bookingResult = await createBooking({
@@ -163,6 +162,7 @@ export default function CheckoutPage() {
               userId: currentUser.uid,
             });
 
+            if (cancelled) return;
             if (bookingResult?.bookingId) {
               const bId = bookingResult.bookingId;
               const canonicalCheckoutData = {
@@ -200,13 +200,14 @@ export default function CheckoutPage() {
               setLoading(false);
             }
           } catch (err) {
+            if (cancelled) return;
             console.error("SAFE DIAGNOSTIC LOG — Error finalizing guest booking at checkout:", err);
             setFetchError("missing");
             setPaymentError(err?.message || "Failed to finalize booking.");
             setLoading(false);
           }
         })();
-        return;
+        return () => { cancelled = true; };
       }
 
       setLoading(false);
@@ -773,10 +774,10 @@ export default function CheckoutPage() {
               </svg>
             </div>
             <h2 className="font-extrabold text-xl text-charcoal dark:text-white">
-              Booking Information Missing
+              {paymentError ? "Unable to create your reservation" : "Booking Information Missing"}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-              Booking information is missing. Please return to checkout.
+              {paymentError || "Return to the trip planner to select your booking details."}
             </p>
             <div className="pt-2">
               <Link
