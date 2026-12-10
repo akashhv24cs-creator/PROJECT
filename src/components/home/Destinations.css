@@ -1,0 +1,553 @@
+.destination-map {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  scroll-margin-top: 80px;
+  background: #fdf6ed;
+  color: #111c2d;
+  padding: clamp(72px, 8vw, 120px) 0 clamp(64px, 7vw, 96px);
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.dark .destination-map {
+  background: #081320;
+  color: #f8fafc;
+}
+
+/* Subtle Topographic Contour Lines */
+.destination-map__contours {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 300px;
+  color: rgba(198, 168, 134, 0.28);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.dark .destination-map__contours {
+  color: rgba(100, 116, 139, 0.2);
+}
+
+/* Section Header */
+.destination-map__heading {
+  text-align: center;
+  margin: 0 auto clamp(32px, 4vw, 48px);
+  padding: 0 20px;
+  max-width: 680px;
+}
+
+.destination-map__heading h2 {
+  font-size: clamp(32px, 3.8vw, 48px);
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #111c2d;
+}
+
+.dark .destination-map__heading h2 {
+  color: #f8fafc;
+}
+
+.destination-map__heading em {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 700;
+  color: #f96b08;
+  letter-spacing: -0.01em;
+}
+
+.destination-map__heading p {
+  margin: 10px auto 0;
+  font-size: clamp(14px, 1.35vw, 16px);
+  line-height: 1.5;
+  color: #4f5968;
+}
+
+.dark .destination-map__heading p {
+  color: #cbd5e1;
+}
+
+/* Center Stage */
+.destination-map__stage {
+  position: relative;
+  isolation: isolate;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+/* Dotted Curved Connector Lines */
+.destination-map__route {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #b5aa9d;
+  stroke-width: 1.6;
+  stroke-dasharray: 3.5 5;
+  stroke-linecap: round;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.dark .destination-map__route {
+  stroke: #475569;
+}
+
+.destination-map__route-dot {
+  fill: #f96b08;
+  stroke: none;
+}
+
+/* Rounded Trapezoid Feature Card */
+.destination-map__feature {
+  position: relative;
+  isolation: isolate;
+  width: 74%;
+  margin: 0 auto;
+  min-height: clamp(340px, 31vw, 420px);
+  display: flex;
+  align-items: center;
+  color: #ffffff;
+  filter: drop-shadow(0 22px 34px rgba(24, 34, 52, 0.22));
+}
+
+.dark .destination-map__feature {
+  filter: drop-shadow(0 26px 42px rgba(0, 0, 0, 0.55));
+}
+
+.destination-map__clip-defs {
+  position: absolute;
+  pointer-events: none;
+}
+
+.destination-map__feature-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  clip-path: url(#clean-trapezoid-clip);
+  background-color: #0b1725;
+  background-size: cover;
+  background-position: center;
+  transition: background-image 0.35s ease;
+}
+
+.destination-map__feature-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(8, 19, 28, 0.88) 0%,
+    rgba(8, 19, 28, 0.56) 48%,
+    rgba(8, 19, 28, 0.12) 100%
+  );
+}
+
+.destination-map__feature-border {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #f96b08;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Card Copy */
+.destination-map__copy {
+  position: relative;
+  z-index: 3;
+  padding: 32px 10% 32px 11%;
+  max-width: 560px;
+}
+
+.destination-map__eyebrow {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.92);
+  padding-bottom: 8px;
+  position: relative;
+}
+
+.destination-map__eyebrow::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 44px;
+  height: 2px;
+  border-radius: 999px;
+  background: #f96b08;
+}
+
+.destination-map__feature h3 {
+  margin: 12px 0 6px;
+  font-size: clamp(38px, 4.3vw, 56px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.destination-map__subtitle {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-size: clamp(15px, 1.45vw, 20px);
+  font-weight: 400;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.destination-map__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin: 18px 0 22px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.destination-map__facts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.destination-map__facts svg {
+  color: #f96b08;
+  flex-shrink: 0;
+}
+
+.destination-map__fact-sep {
+  color: rgba(255, 255, 255, 0.35);
+  font-weight: 300;
+}
+
+.destination-map__explore {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 24px;
+  border-radius: 999px;
+  background: #f96b08;
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 10px 22px rgba(249, 107, 8, 0.34);
+  transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.destination-map__explore:hover {
+  background: #e25e00;
+  transform: translateY(-1px);
+  box-shadow: 0 12px 26px rgba(249, 107, 8, 0.42);
+}
+
+.destination-map__explore:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/* 4 Floating Destination Pills */
+.destination-map__pin {
+  position: absolute;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #172439;
+  border: 1px solid rgba(226, 218, 208, 0.9);
+  box-shadow: 0 8px 20px rgba(24, 34, 52, 0.08);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.destination-map__pin svg {
+  color: #f96b08;
+  flex-shrink: 0;
+}
+
+.destination-map__pin:hover {
+  border-color: #f96b08;
+  transform: translateY(-2px);
+}
+
+.destination-map__pin[aria-pressed="true"] {
+  border-color: #f96b08;
+  box-shadow: 0 8px 22px rgba(249, 107, 8, 0.2);
+}
+
+.destination-map__pin:focus-visible {
+  outline: 2px solid #f96b08;
+  outline-offset: 2px;
+}
+
+.dark .destination-map__pin {
+  background: #0f1e30;
+  color: #f1f5f9;
+  border-color: #23364f;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.dark .destination-map__pin[aria-pressed="true"] {
+  border-color: #f96b08;
+}
+
+.destination-map__pin--chikmagalur {
+  top: 20%;
+  left: 2.5%;
+}
+
+.destination-map__pin--ooty {
+  top: 63%;
+  left: 2.5%;
+}
+
+.destination-map__pin--wayanad {
+  top: 22%;
+  right: 2.5%;
+}
+
+.destination-map__pin--goa {
+  top: 65%;
+  right: 2.5%;
+}
+
+/* Bottom Thumbnail Carousel */
+.destination-map__carousel {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 1080px;
+  margin: 38px auto 0;
+  padding: 0 24px;
+}
+
+.destination-map__carousel > button {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(226, 218, 208, 0.9);
+  background: #ffffff;
+  color: #f96b08;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(24, 34, 52, 0.08);
+  cursor: pointer;
+  outline: none;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.destination-map__carousel > button:hover {
+  border-color: #f96b08;
+  transform: scale(1.06);
+}
+
+.destination-map__carousel > button:focus-visible {
+  outline: 2px solid #f96b08;
+  outline-offset: 2px;
+}
+
+.dark .destination-map__carousel > button {
+  background: #0f1e30;
+  border-color: #23364f;
+}
+
+.destination-map__strip {
+  position: relative;
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 4px 2px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.destination-map__strip::-webkit-scrollbar {
+  display: none;
+}
+
+.destination-map__strip button {
+  flex: 0 0 calc((100% - 60px) / 6);
+  min-width: 132px;
+  height: 92px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: flex-end;
+  border-radius: 12px;
+  color: #ffffff;
+  background-size: cover;
+  background-position: center;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-align: left;
+  border: 2px solid transparent;
+  box-shadow: 0 6px 14px rgba(17, 28, 45, 0.1);
+  cursor: pointer;
+  outline: none;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.destination-map__strip button:hover {
+  transform: translateY(-2px);
+  border-color: rgba(249, 107, 8, 0.6);
+}
+
+.destination-map__strip button[aria-pressed="true"] {
+  border-color: #f96b08;
+  box-shadow: 0 8px 20px rgba(249, 107, 8, 0.26);
+}
+
+.destination-map__strip button:focus-visible {
+  outline: 2px solid #f96b08;
+  outline-offset: 2px;
+}
+
+/* Pagination Dots */
+.destination-map__pages {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.destination-map__pages button {
+  padding: 4px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  outline: none;
+}
+
+.destination-map__pages button::before {
+  content: "";
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #d8cfc4;
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.destination-map__pages button[aria-pressed="true"]::before {
+  background: #f96b08;
+  transform: scale(1.18);
+}
+
+.dark .destination-map__pages button::before {
+  background: #334155;
+}
+
+.dark .destination-map__pages button[aria-pressed="true"]::before {
+  background: #f96b08;
+}
+
+/* Bottom Misty Mountain Silhouettes */
+.destination-map__waves {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 92px;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.destination-map__wave-far {
+  fill: rgba(203, 194, 184, 0.34);
+}
+
+.destination-map__wave-mid {
+  fill: rgba(176, 168, 158, 0.24);
+}
+
+.dark .destination-map__wave-far {
+  fill: rgba(30, 41, 59, 0.55);
+}
+
+.dark .destination-map__wave-mid {
+  fill: rgba(15, 23, 42, 0.72);
+}
+
+/* Tablet & Mobile Responsive */
+@media (max-width: 960px) {
+  .destination-map__stage {
+    padding: 0 16px;
+  }
+
+  .destination-map__feature {
+    width: 100%;
+    min-height: 300px;
+  }
+
+  .destination-map__feature-bg {
+    clip-path: none;
+    border-radius: 18px;
+    border: 2px solid #f96b08;
+  }
+
+  .destination-map__feature-border {
+    display: none;
+  }
+
+  .destination-map__copy {
+    padding: 26px 24px;
+  }
+
+  .destination-map__route {
+    display: none;
+  }
+
+  .destination-map__stops {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .destination-map__pin {
+    position: static;
+    padding: 7px 14px;
+    font-size: 12.5px;
+  }
+
+  .destination-map__carousel {
+    padding: 0 16px;
+    margin-top: 26px;
+    gap: 8px;
+  }
+
+  .destination-map__carousel > button {
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+  }
+
+  .destination-map__strip button {
+    flex: 0 0 136px;
+    height: 82px;
+    font-size: 12.5px;
+  }
+}

@@ -24,9 +24,9 @@ export default function Login() {
   const redirectPath = location.state?.from?.pathname || new URLSearchParams(location.search).get("redirect");
   useEffect(() => {
     if (isAuthenticated && redirectPath) {
-      navigate(redirectPath, { replace: true });
+      navigate(redirectPath, { replace: true, state: location.state?.guestBooking ? { guestBooking: location.state.guestBooking } : null });
     }
-  }, [isAuthenticated, navigate, redirectPath]);
+  }, [isAuthenticated, navigate, redirectPath, location.state]);
 
   // Clean up reCAPTCHA on unmount
   useEffect(() => {
@@ -282,10 +282,7 @@ export default function Login() {
       try {
         await verifyOTP(confirmationResult, fullOtp);
         setAuthState("success");
-        setTimeout(() => {
-          const returnTarget = redirectPath || "/";
-          navigate(returnTarget, { replace: true });
-        }, 1000);
+        if (!redirectPath) navigate("/", { replace: true });
       } catch (err) {
         console.error("Error verifying OTP:", err);
         setErrorMessage(formatAuthError(err));

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useSearchParams, useLocation, useNavigate, Link } from "react-router-dom";
 import Navbar from "../../Navbar.jsx";
 import Footer from "../../Footer.jsx";
@@ -61,6 +61,19 @@ export default function CheckoutPage() {
       ? rawBookingId.trim()
       : null;
 
+  const draft = useMemo(() => {
+    if (activeBookingId) return null;
+    let candidate = location.state?.guestBooking;
+    try {
+      if (!candidate) {
+        const saved = sessionStorage.getItem("zenera_guest_booking_draft") || localStorage.getItem("zenera_guest_booking_draft");
+        candidate = saved && JSON.parse(saved);
+      }
+    } catch (_) {}
+    return candidate && (candidate.vehicleId || candidate.vehicleType) && (candidate.pickupLocation || candidate.startLocation)
+      ? candidate : null;
+  }, [activeBookingId, location.key, location.state]);
+
   usePageSEO({
     title: activeBookingId ? `Secure Checkout #${activeBookingId.slice(-6).toUpperCase()} | Zenera Trips` : "Secure Checkout | Zenera Trips",
     description: "Complete your advance deposit for your outstation trip with 256-bit encrypted Razorpay payments.",
@@ -77,6 +90,8 @@ export default function CheckoutPage() {
         incomingCheckoutData.bookingId === activeBookingId)
   );
 
+  const reservationRequest = useRef(null);
+  const [reservationAttempt, setReservationAttempt] = useState(0);
   const [booking, setBooking] = useState(null);
 
   const [customerPhone, setCustomerPhone] = useState(() => {
@@ -143,25 +158,22 @@ export default function CheckoutPage() {
 
     // 3. Check if active booking ID is missing — attempt to restore guest booking draft
     if (!activeBookingId) {
-      let draft = location.state?.guestBooking;
-      try {
-        const stored = sessionStorage.getItem("zenera_guest_booking_draft") || localStorage.getItem("zenera_guest_booking_draft");
-        if (!draft && stored) draft = JSON.parse(stored);
-      } catch (_) {}
-
-
-      if (draft && (draft.vehicleId || draft.vehicleType) && (draft.pickupLocation || draft.startLocation)) {
+      if (draft) {
         setLoading(true);
         setFetchError(null);
+        setPaymentError(null);
 
         let cancelled = false;
         (async () => {
           try {
-            const bookingResult = await createBooking({
-              ...draft,
-              userId: currentUser.uid,
-            });
-
+            const requestKey = JSON.stringify([currentUser.uid, draft, reservationAttempt]);
+            if (reservationRequest.current?.key !== requestKey) {
+              reservationRequest.current = {
+                key: requestKey,
+                promise: createBooking({ ...draft, userId: currentUser.uid }),
+              };
+            }
+            const bookingResult = await reservationRequest.current.promise;
             if (cancelled) return;
             if (bookingResult?.bookingId) {
               const bId = bookingResult.bookingId;
@@ -334,7 +346,7 @@ export default function CheckoutPage() {
     return () => {
       if (typeof unsubscribe === "function") unsubscribe();
     };
-  }, [authLoading, currentUser?.uid, activeBookingId]);
+  }, [authLoading, currentUser?.uid, activeBookingId, location.key, reservationAttempt]);
 
   const fareDetails = useMemo(() => {
     if (!booking) return null;
@@ -739,30 +751,23 @@ export default function CheckoutPage() {
 
           <CheckoutSkeleton />
 
-        ) : !currentUser ? (
-
-          /* Unauthenticated State */
-          <div className="rounded-3xl border border-[#E2E8F0] dark:border-[#1E2E42] bg-white dark:bg-[#0E1A29] p-8 sm:p-12 text-center space-y-4 max-w-lg mx-auto shadow-sm">
-            <div className="w-16 h-16 rounded-2xl bg-orange/10 border border-orange/20 text-orange flex items-center justify-center text-3xl mx-auto">
-              <svg className="w-8 h-8 text-orange" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-              </svg>
-            </div>
-            <h2 className="font-extrabold text-2xl text-charcoal dark:text-white">
-              Login to Complete Checkout
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
-              Please sign in again to continue with payment and receive your digital travel pass.
-            </p>
-            <div className="pt-2">
-              <Link
-                to={`/login?redirect=/checkout/${activeBookingId || ""}`}
-                className="inline-flex items-center gap-2 py-3 px-6 rounded-2xl bg-orange hover:bg-orangeLight text-white font-bold text-xs sm:text-sm shadow-lg shadow-orange/25 transition-all"
-              >
-                <span>Go to Login →</span>
-              </Link>
+        ) : !currentUser && draft ? (
+          <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+            <CheckoutBookingSummary booking={draft} />
+            <div className="space-y-6">
+              <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-700 dark:bg-slate-900">
+                <h2 className="text-xl font-bold">Review your trip</h2>
+                <p className="my-4 text-sm">Sign in to confirm your fare and pay the advance.</p>
+                <Link to="/login?redirect=/checkout" state={{ guestBooking: draft }}
+                  className="inline-flex rounded-xl bg-orange px-5 py-3 font-bold text-white">
+                  Sign in to pay
+                </Link>
+              </div>
+              <CheckoutSecuritySupport />
             </div>
           </div>
+        ) : !currentUser && activeBookingId ? (
+          <Link to={`/login?redirect=${encodeURIComponent("/checkout/" + activeBookingId)}`}>Sign in to view your booking</Link>
 
         ) : !activeBookingId || fetchError === "missing" ? (
 
@@ -780,6 +785,12 @@ export default function CheckoutPage() {
               {paymentError || "Return to the trip planner to select your booking details."}
             </p>
             <div className="pt-2">
+              {paymentError && (
+                <button type="button" onClick={() => setReservationAttempt(attempt => attempt + 1)}
+                  className="mr-3 rounded-2xl bg-orange px-5 py-2.5 text-xs font-bold text-white">
+                  Retry reservation
+                </button>
+              )}
               <Link
                 to="/book"
                 className="inline-flex items-center gap-2 py-2.5 px-5 rounded-2xl bg-orange hover:bg-orangeLight text-white font-bold text-xs shadow-md shadow-orange/20 transition-all"

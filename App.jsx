@@ -126,14 +126,7 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="/checkout"
-            element={
-              <ProtectedRoute>
-                <CheckoutPage />
-              </ProtectedRoute>
-            }
-          />
+          <Route path="/checkout" element={<CheckoutPage />} />
           <Route
             path="/checkout/:bookingId"
             element={
@@ -142,14 +135,7 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="/payment"
-            element={
-              <ProtectedRoute>
-                <CheckoutPage />
-              </ProtectedRoute>
-            }
-          />
+          <Route path="/payment" element={<CheckoutPage />} />
           <Route
             path="/payment/:bookingId"
             element={

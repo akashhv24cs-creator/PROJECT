@@ -42,7 +42,7 @@ import { LINKS } from "../../index.js";
 export default function BookPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { currentUser, isAuthenticated } = useAuth();
+  const { currentUser } = useAuth();
   const { isDark, toggleTheme } = useTheme();
 
   const {
@@ -950,35 +950,25 @@ export default function BookPage() {
       createdAt: new Date().toISOString(),
     };
 
-    // If user is not authenticated, preserve full booking configuration and redirect to login
-    if (!isAuthenticated || !currentUser) {
+    if (!currentUser) {
       try {
         sessionStorage.setItem("zenera_guest_booking_draft", JSON.stringify(bookingPayload));
-        localStorage.setItem("zenera_guest_booking_draft", JSON.stringify(bookingPayload));
-      } catch (err) {
-        console.warn("Storage save error:", err);
+      } catch (_) {
+        // Router state also carries the draft when browser storage is unavailable.
       }
-
-      navigate(`/login?redirect=${encodeURIComponent("/checkout")}`, {
-        state: {
-          from: { pathname: "/checkout" },
-          guestBooking: bookingPayload,
-        },
-      });
-      return;
     }
 
     navigate("/checkout", { state: { guestBooking: bookingPayload } });
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFBF7] dark:bg-[#07111F] text-charcoal dark:text-white font-sans selection:bg-orange selection:text-white flex flex-col justify-between transition-colors duration-200">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#080F1A] text-[#101D38] dark:text-[#F8FAFC] font-sans selection:bg-[#FF6B00] selection:text-white flex flex-col justify-between transition-colors duration-200">
 
       {/* Standard Global Navbar */}
       <Navbar />
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-24 sm:pt-28 pb-12 space-y-12">
+      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 pb-12 space-y-8">
 
         {/* Global Error Banner */}
         {errorMessage && (
@@ -1030,6 +1020,69 @@ export default function BookPage() {
             />
           </section>
         )}
+
+        {/* ========================================================
+            FLEETS PAGE HEADER (Static Mountain Illustration)
+           ======================================================== */}
+        <header className="relative overflow-hidden rounded-2xl px-1 pt-2 pb-4 sm:pt-3 sm:pb-6">
+          {/* Subtle Static Mountain & Pine Illustration on Right */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 720 130"
+            preserveAspectRatio="xMaxYMax slice"
+            className="pointer-events-none hidden md:block absolute right-0 bottom-0 w-[62%] h-full opacity-90"
+          >
+            <defs>
+              <linearGradient id="fleetsHeaderMtnFar" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#FDBA74" stopOpacity="0.32" />
+                <stop offset="100%" stopColor="#F8FAFC" stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id="fleetsHeaderMtnMid" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#94A3B8" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="#CBD5E1" stopOpacity="0.06" />
+              </linearGradient>
+              <linearGradient id="fleetsHeaderMtnNear" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#475569" stopOpacity="0.34" />
+                <stop offset="100%" stopColor="#94A3B8" stopOpacity="0.08" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M80 130 L210 72 L300 94 L420 42 L530 78 L635 28 L720 62 L720 130 Z"
+              fill="url(#fleetsHeaderMtnFar)"
+            />
+            <path
+              d="M170 130 L290 84 L385 104 L495 54 L595 88 L680 44 L720 68 L720 130 Z"
+              fill="url(#fleetsHeaderMtnMid)"
+            />
+            <path
+              d="M280 130 L395 92 L480 112 L585 68 L665 96 L720 72 L720 130 Z"
+              fill="url(#fleetsHeaderMtnNear)"
+            />
+            {/* Subtle Pine Silhouettes */}
+            <g fill="#475569" fillOpacity="0.35">
+              <polygon points="596,118 606,82 616,118" />
+              <polygon points="614,120 623,88 632,120" />
+              <polygon points="636,116 648,74 660,116" />
+              <polygon points="660,120 670,86 680,120" />
+              <polygon points="682,118 693,78 704,118" />
+            </g>
+          </svg>
+
+          <div className="relative z-10 max-w-2xl">
+            <div className="flex items-center gap-2.5 mb-1.5">
+              <span className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#FF6B00]">
+                FLEETS
+              </span>
+              <span aria-hidden="true" className="w-8 h-[1.5px] bg-[#FF6B00]/50 rounded-full" />
+            </div>
+            <h1 className="font-heading font-extrabold text-2xl sm:text-3xl lg:text-[34px] text-[#101D38] dark:text-[#F8FAFC] tracking-tight leading-tight">
+              Plan Your Outstation Journey
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
+              Choose your vehicle, set your trip details and explore more, all in one place.
+            </p>
+          </div>
+        </header>
 
         {/* ========================================================
             2. PRIMARY WORKSPACE: MY JOURNEY (Full-width, prominent)
@@ -1097,7 +1150,7 @@ export default function BookPage() {
         {/* ========================================================
             4. SCHEDULE & SERVER-AUTHORITATIVE TRIP ESTIMATE
            ======================================================== */}
-        <section className="rounded-3xl bg-white dark:bg-[#0E1A29] border border-[#E2E8F0] dark:border-[#1E2E42] p-6 sm:p-8 shadow-sm space-y-6">
+        <section id="fare-estimate-section" className="scroll-mt-24 rounded-3xl bg-white dark:bg-[#141E2B] border border-[#E2E8F0] dark:border-[#344153] p-6 sm:p-8 shadow-sm space-y-6">
           <div>
             <h2 className="font-heading font-extrabold text-xl sm:text-2xl text-charcoal dark:text-white uppercase tracking-tight">
               FARE ESTIMATE & INCLUSIONS
@@ -1471,7 +1524,14 @@ export default function BookPage() {
                 )}
               </div>
 
-              {checkoutError && <p role="alert" className="text-sm font-semibold text-rose-600">{checkoutError}</p>}
+              {checkoutError && (
+                <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs flex items-start gap-2">
+                  <svg className="w-4 h-4 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                  </svg>
+                  <p className="font-semibold leading-snug">{checkoutError}</p>
+                </div>
+              )}
 
               <button
                 type="button"
@@ -1485,6 +1545,8 @@ export default function BookPage() {
                   <span>Select Destination to Continue</span>
                 ) : (!tripStartDate || !tripEndDate) ? (
                   <span>Select Travel Dates to Continue</span>
+                ) : !tripTime ? (
+                  <span>Select Pickup Time to Continue</span>
                 ) : !pickupLocation?.trim() ? (
                   <span>Enter Pickup Location</span>
                 ) : (

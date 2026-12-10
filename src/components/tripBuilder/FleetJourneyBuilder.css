@@ -1,0 +1,89 @@
+/* Scoped styles & theme variables for FleetJourneyBuilder (Fleets Page - My Journey) */
+
+.fjb-root {
+  --fjb-bg: #F8FAFC;
+  --fjb-card: #FFFFFF;
+  --fjb-secondary: #F8FAFC;
+  --fjb-orange: #FF6B00;
+  --fjb-orange-soft: #FFF3E8;
+  --fjb-text: #101D38;
+  --fjb-text-muted: #64748B;
+  --fjb-green: #08B879;
+  --fjb-green-soft: #EAFBF4;
+  --fjb-border: #E2E8F0;
+  --fjb-shadow: 0 4px 20px rgba(16, 29, 56, 0.05);
+}
+
+.dark .fjb-root {
+  --fjb-bg: #080F1A;
+  --fjb-card: #141E2B;
+  --fjb-secondary: #1B2735;
+  --fjb-orange: #FF7900;
+  --fjb-orange-soft: rgba(255, 121, 0, 0.14);
+  --fjb-text: #F8FAFC;
+  --fjb-text-muted: #94A3B8;
+  --fjb-green: #10C981;
+  --fjb-green-soft: rgba(16, 201, 129, 0.12);
+  --fjb-border: #344153;
+  --fjb-shadow: 0 8px 28px rgba(0, 0, 0, 0.38);
+}
+
+/* =========================================================
+   SCHEDULE CARDS (Start Date, End Date, Start Time)
+   ========================================================= */
+.fjb-schedule-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  background: var(--fjb-card);
+  border: 1px solid var(--fjb-border);
+  box-shadow: 0 1px 3px rgba(16, 29, 56, 0.03);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+.fjb-schedule-card:hover,
+.fjb-schedule-card:focus-within {
+  border-color: var(--fjb-orange);
+  box-shadow: 0 4px 12px rgba(255, 107, 0, 0.08);
+}
+
+.dark .fjb-schedule-card {
+  background: var(--fjb-secondary);
+}
+
+.fjb-schedule-card > .fjb-picker-slot {
+  flex: 1;
+  min-width: 0;
+}
+
+.fjb-schedule-card .fjb-picker-slot label {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  color: var(--fjb-text) !important;
+  margin-bottom: 1px !important;
+}
+
+.fjb-schedule-card .fjb-picker-slot label::after {
+  content: " *";
+  color: var(--fjb-orange);
+  font-weight: 700;
+}
+
+.fjb-schedule-card .fjb-picker-slot button[id^="journey-"] {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  padding: 1px 0 !important;
+  font-size: 11.5px !important;
+  white-space: nowrap !important;
+  box-shadow: none !important;
+}
+
+.fjb-schedule-card .fjb-picker-slot button[id^="journey-"]:focus {
+  outline: none !important;
+}

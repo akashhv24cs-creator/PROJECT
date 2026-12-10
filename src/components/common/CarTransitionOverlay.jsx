@@ -72,7 +72,7 @@ export default function CarTransitionOverlay({ onReadyForHomepage, onFinish }) {
   const wheelRotation = progress * 9;
   const roadDashOffset = progress * 6.5; // scrolls dashed lane markings smoothly backward as SUV moves forward
   const skylineShift = progress * 2.2; // subtle parallax shift for passing buildings & trees behind the SUV
-  const displayPct = Math.round(progress);
+  const displaySpeed = Math.round(progress);
 
   const bgGradient = isDark
     ? "radial-gradient(ellipse at 50% 40%, #0C1B36 0%, #060E1D 52%, #02050B 100%)"
@@ -198,14 +198,14 @@ export default function CarTransitionOverlay({ onReadyForHomepage, onFinish }) {
             />
           </svg>
 
-          {/* Centered Percentage */}
+          {/* Animated speed readout */}
           <div className="absolute inset-x-0 bottom-3 sm:bottom-4 flex items-center justify-center">
             <span
               className={`font-heading font-bold text-[36px] sm:text-[44px] leading-none tracking-tight tabular-nums ${
                 isDark ? "text-white" : "text-[#0F172A]"
               }`}
             >
-              {displayPct}%
+              {displaySpeed}<span className="ml-1 text-base sm:text-lg">Km/Hr</span>
             </span>
           </div>
         </div>
