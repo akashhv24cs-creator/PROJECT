@@ -258,9 +258,10 @@ export default function CheckoutBookingSummary({ booking }) {
         {/* Meta Info Grid */}
         <div className="grid grid-cols-2 gap-2.5 text-xs">
           <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#152436]/60 border border-[#E2E8F0] dark:border-[#1E2E42] space-y-0.5">
-            <span className="text-[10px] uppercase font-bold text-slate-400 block">Travel Date</span>
-            <p className="font-bold text-charcoal dark:text-white text-xs truncate">
+            <span className="text-[10px] uppercase font-bold text-slate-400 block">Travel Dates</span>
+            <p className="font-bold text-charcoal dark:text-white text-xs">
               {formatDate(booking.startDate || booking.requestedStartDate)}
+              {(booking.endDate || booking.requestedEndDate) && <> – {formatDate(booking.endDate || booking.requestedEndDate)}</>}
             </p>
           </div>
 

@@ -1214,6 +1214,13 @@ exports.createRazorpayOrder = onCall(
         throw new HttpsError("failed-precondition", "Booking has been cancelled and cannot accept new payments");
       }
 
+      const start = bookingData.requestedStartDate || bookingData.startDate;
+      const end = bookingData.requestedEndDate || bookingData.endDate;
+      if (typeof start === "string" && typeof end === "string" && bookingData.tripDays != null &&
+          Number(bookingData.tripDays) !== calculateTripDays(start, end)) {
+        throw new HttpsError("failed-precondition", "The saved trip duration differs from its dates. Review the itinerary in Fleets before paying.");
+      }
+
       // Authoritative Price Verification (Zero-Trust Anti-Tampering Protection)
       const authoritativeTotal = requireBookingTotal(bookingData);
       const savedAdvance = [bookingData.advanceAmount, bookingData.advanceFare]
@@ -2203,6 +2210,18 @@ const bookingCallable = (isWeb) => onCall(
     // Status categories for robust booking lifecycle & idempotency evaluation (OBS-001)
     const TERMINAL_BOOKING_STATUSES = ["cancelled", "completed", "trip_completed", "reviewed", "refunded"];
 
+    // Older clients can reuse a key across itineraries. Reuse a web booking
+    // only if it represents the calendar dates and duration being requested.
+    const matchesRequestedSchedule = (saved) => {
+      if (!isWeb) return true;
+      const start = data.requestedStartDate || data.startDate;
+      const end = data.requestedEndDate || data.endDate;
+      if (!start || !end) return true;
+      return String(saved.requestedStartDate || saved.startDate).slice(0, 10) === String(start).slice(0, 10) &&
+        String(saved.requestedEndDate || saved.endDate).slice(0, 10) === String(end).slice(0, 10) &&
+        (saved.tripDays == null || Number(saved.tripDays) === calculateTripDays(start, end));
+    };
+
     // Duplicate booking prevention via Idempotency Key (Atomic & Transactional)
     const idempotencyKey = typeof data?.idempotencyKey === "string" ? data.idempotencyKey.trim().slice(0, 128) : null;
     if (idempotencyKey) {
@@ -2217,7 +2236,7 @@ const bookingCallable = (isWeb) => onCall(
           // Find any existing booking that is still active (not cancelled, completed, etc.)
           const activeDoc = existingDocs.docs.find((d) => {
             const st = d.data()?.status || "pending";
-            return !TERMINAL_BOOKING_STATUSES.includes(st);
+            return !TERMINAL_BOOKING_STATUSES.includes(st) && matchesRequestedSchedule(d.data());
           });
 
           if (activeDoc) {
@@ -2419,6 +2438,7 @@ const bookingCallable = (isWeb) => onCall(
     if (idempotencyKey) {
       const lockRef = db.collection("idempotency_locks").doc(`${uid}_${idempotencyKey}`);
       await db.runTransaction(async (transaction) => {
+        duplicateReturnBooking = null;
         const lockDoc = await transaction.get(lockRef);
         if (lockDoc.exists) {
           const lockData = lockDoc.data() || {};
@@ -2427,7 +2447,7 @@ const bookingCallable = (isWeb) => onCall(
             if (existingDoc.exists) {
               const bData = existingDoc.data() || {};
               const bStatus = bData.status || "pending";
-              if (!TERMINAL_BOOKING_STATUSES.includes(bStatus)) {
+              if (!TERMINAL_BOOKING_STATUSES.includes(bStatus) && matchesRequestedSchedule(bData)) {
                 // Active booking already created by concurrent request
                 duplicateReturnBooking = {
                   bookingId: existingDoc.id,

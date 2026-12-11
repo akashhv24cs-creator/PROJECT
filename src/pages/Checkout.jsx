@@ -14,6 +14,7 @@ import {
 import { loadRazorpaySDK } from "../services/payment.service";
 import { calculateFareWithGST, validateFareDetails } from "../utils/fareCalculation";
 import { calculateAuthoritativeFare } from "../services/fleet.service";
+import { checkoutScheduleMismatch } from "../utils/checkoutSchedule";
 import { clearSelectedFleet } from "../services/selectedFleet";
 
 // Modular Checkout Components
@@ -483,7 +484,17 @@ export default function CheckoutPage() {
     parseAmount(fareDetails?.advancePercent) ||
     25;
 
-  const selectedQuote = isMatchingRoute ? location.state?.checkoutData : null;
+  const selectedQuote = useMemo(() => {
+    if (!activeBookingId || !currentUser?.uid) return null;
+    if (isMatchingRoute && location.state?.checkoutData) return location.state.checkoutData;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(`zenera_checkout_${activeBookingId}`));
+      return saved?.id === activeBookingId && saved.userId === currentUser.uid ? saved : null;
+    } catch {
+      return null;
+    }
+  }, [activeBookingId, currentUser?.uid, isMatchingRoute, location.state]);
+  const scheduleMismatch = checkoutScheduleMismatch(booking, selectedQuote);
   const quoteMismatch = selectedQuote && booking?.checkoutQuote && (
     (selectedQuote.advancePercent != null && Number(selectedQuote.advancePercent) !== booking.checkoutQuote.advancePercent) ||
     (selectedQuote.advanceAmount != null && Number(selectedQuote.advanceAmount) !== booking.checkoutQuote.advanceAmount) ||
@@ -493,7 +504,7 @@ export default function CheckoutPage() {
     booking.id, booking.checkoutQuote.totalAmount, booking.checkoutQuote.advancePercent, booking.checkoutQuote.advanceAmount,
   ]);
   const needsQuoteReview = quoteMismatch && acceptedQuoteKey !== quoteKey;
-  const hasBookingQuote = Boolean(!needsQuoteReview && booking?.checkoutQuote && activeBookingId &&
+  const hasBookingQuote = Boolean(!scheduleMismatch && !needsQuoteReview && booking?.checkoutQuote && activeBookingId &&
     (booking.id === activeBookingId || booking.bookingId === activeBookingId));
   const payableNow = hasBookingQuote ? booking.checkoutQuote.advanceAmount : 0;
 
@@ -728,8 +739,8 @@ export default function CheckoutPage() {
         userFriendlyMsg = "Please check your internet connection and try again.";
       } else if (rawMsg.includes("not found") || rawMsg.includes("not-found") || rawMsg.includes("booking record")) {
         userFriendlyMsg = "Unable to find your booking. Please return and try again.";
-      } else if (rawMsg.includes("credentials") || rawMsg.includes("configured")) {
-        userFriendlyMsg = "Payment gateway credentials not configured. Please contact support.";
+      } else if (rawMsg.includes("razorpay credentials not configured")) {
+        userFriendlyMsg = "Zenera’s payment gateway is missing its server credentials. Please contact support.";
       } else if (rawMsg.includes("sdk") || rawMsg.includes("window") || rawMsg.includes("checkout")) {
         userFriendlyMsg = "Secure payment window could not be opened.";
       }
@@ -805,6 +816,12 @@ export default function CheckoutPage() {
             </div>
           </div>
 
+        ) : scheduleMismatch ? (
+          <section role="alert" className="mx-auto max-w-lg space-y-4 rounded-2xl border border-orange/30 p-6">
+            <h2 className="text-xl font-bold">Review your trip dates</h2>
+            <p>The saved booking dates or billed duration differ from the itinerary. Select your travel dates again to get a fresh quote before paying.</p>
+            <Link to="/fleets" state={selectedQuote || booking} className="font-bold text-orange underline">Review trip in Fleets</Link>
+          </section>
         ) : needsQuoteReview ? (
           <section className="mx-auto max-w-lg space-y-4 rounded-2xl border border-orange/30 bg-white p-6 dark:bg-[#0E1A29]">
             <h2 className="text-xl font-bold">Review your updated fare</h2>

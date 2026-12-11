@@ -560,19 +560,14 @@ export const createBooking = async (
       return { error: "Please sign in before completing your booking reservation." };
     }
 
-    const cleanStartDate =
-      typeof params.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.startDate)
-        ? params.startDate
-        : typeof params.requestedStartDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.requestedStartDate)
-          ? params.requestedStartDate
-          : (params.requestedStartDate instanceof Date ? params.requestedStartDate.toISOString().split("T")[0] : String(params.requestedStartDate || "").split("T")[0]);
-
-    const cleanEndDate =
-      typeof params.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.endDate)
-        ? params.endDate
-        : typeof params.requestedEndDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.requestedEndDate)
-          ? params.requestedEndDate
-          : (params.requestedEndDate instanceof Date ? params.requestedEndDate.toISOString().split("T")[0] : String(params.requestedEndDate || "").split("T")[0]);
+    const calendarDay = (value: unknown) => value instanceof Date
+      ? value.toISOString().slice(0, 10)
+      : String(value || "").trim().split("T")[0];
+    const cleanStartDate = calendarDay(params.startDate || params.requestedStartDate);
+    const cleanEndDate = calendarDay(params.endDate || params.requestedEndDate);
+    if (![cleanStartDate, cleanEndDate].every(date => /^\d{4}-\d{2}-\d{2}$/.test(date)) || cleanEndDate < cleanStartDate) {
+      return { error: "Review your start and end dates before reserving this trip." };
+    }
 
     const payload: any = {
       vehicleType: params.vehicleType,
@@ -775,6 +770,9 @@ export const createRazorpayOrder = async (
     if (data?.status !== "success" || !data.orderId || !data.keyId ||
         !Number.isSafeInteger(data.amountInPaise) || data.amountInPaise <= 0) {
       return { error: "The payment server did not return a complete order. Please try again." };
+    }
+    if (data.amountInPaise !== Math.round(payableAmount * 100) || data.currency !== orderPayload.currency) {
+      return { error: "The payment order differs from the reviewed fare. Refresh the booking before paying." };
     }
     return data;
   } catch (err: any) {
