@@ -870,9 +870,6 @@ export default function FleetJourneyBuilder({
                         value={tripStartDate}
                         onChange={(val) => {
                           if (onChangeTripStartDate) onChangeTripStartDate(val);
-                          if (tripEndDate && val > tripEndDate && onChangeTripEndDate) {
-                            onChangeTripEndDate(val);
-                          }
                         }}
                         placeholder="Select start date"
                       />

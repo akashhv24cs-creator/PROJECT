@@ -231,26 +231,26 @@ export default function BookPage() {
 
   // Sync selected destination when navigating with destination params
   const [showFleetGallery, setShowFleetGallery] = useState(false);
+  const destParam =
+    searchParams.get("destination") ||
+    searchParams.get("to") ||
+    searchParams.get("route") ||
+    location.state?.destination;
+  const pickupParam =
+    searchParams.get("pickup") ||
+    searchParams.get("from") ||
+    searchParams.get("origin") ||
+    location.state?.pickupLocation ||
+    location.state?.startLocation;
   useEffect(() => {
-    const destParam =
-      searchParams.get("destination") ||
-      searchParams.get("to") ||
-      searchParams.get("route") ||
-      location.state?.destination;
     if (destParam) {
       handleSelectDestination(destParam);
     }
 
-    const pickupParam =
-      searchParams.get("pickup") ||
-      searchParams.get("from") ||
-      searchParams.get("origin") ||
-      location.state?.pickupLocation ||
-      location.state?.startLocation;
     if (pickupParam && typeof pickupParam === "string" && pickupParam.trim()) {
       setPickupLocation(pickupParam.trim());
     }
-  }, [location.search, location.state]);
+  }, [destParam, pickupParam, handleSelectDestination]);
 
   const [userStops, setUserStops] = useState(() => {
     if (initialStops.length > 0) {
@@ -293,10 +293,10 @@ export default function BookPage() {
   // 3. Trip Date & Schedule State
   const getDefaultStartDate = () => {
     const raw =
-      location.state?.startDate ||
-      location.state?.tripStartDate ||
       searchParams.get("startDate") ||
       searchParams.get("start") ||
+      location.state?.startDate ||
+      location.state?.tripStartDate ||
       cachedDraft?.startDate ||
       cachedDraft?.requestedStartDate;
     const today = getTodayDateStr();
@@ -318,10 +318,10 @@ export default function BookPage() {
 
   const getDefaultEndDate = () => {
     const raw =
-      location.state?.endDate ||
-      location.state?.tripEndDate ||
       searchParams.get("endDate") ||
       searchParams.get("end") ||
+      location.state?.endDate ||
+      location.state?.tripEndDate ||
       cachedDraft?.endDate ||
       cachedDraft?.requestedEndDate;
     const today = getTodayDateStr();
@@ -343,19 +343,32 @@ export default function BookPage() {
 
   const getDefaultTripTime = () => {
     const raw =
-      location.state?.startTime ||
-      location.state?.tripTime ||
       searchParams.get("startTime") ||
       searchParams.get("time") ||
+      location.state?.startTime ||
+      location.state?.tripTime ||
       cachedDraft?.tripTime ||
       cachedDraft?.time;
     if (raw) return String(raw).trim();
     return "";
   };
 
-  const [tripStartDate, setTripStartDate] = useState(getDefaultStartDate);
-  const [tripEndDate, setTripEndDate] = useState(getDefaultEndDate);
-  const [tripTime, setTripTime] = useState(getDefaultTripTime);
+  const tripStartDate = getDefaultStartDate();
+  const tripEndDate = getDefaultEndDate();
+  const tripTime = getDefaultTripTime();
+
+  // Keep the visible schedule in the address so refresh and browser history
+  // restore the same itinerary that was used to calculate the fare.
+  const changeSchedule = (changes) => {
+    const params = new URLSearchParams(location.search);
+    for (const [field, value] of Object.entries(changes)) {
+      params.set(field, value);
+    }
+    navigate({ pathname: location.pathname, search: params.toString(), hash: location.hash }, {
+      replace: true,
+      state: location.state,
+    });
+  };
 
   // 4. Advance Percentage & Backend Pricing
   const [advancePercent, setAdvancePercent] = useState(() => {
@@ -1068,11 +1081,13 @@ export default function BookPage() {
             fleets={fleets}
             vehiclePriceDisplay={getVehiclePriceDisplay(selectedVehicle)}
             tripStartDate={tripStartDate}
-            onChangeTripStartDate={setTripStartDate}
+            onChangeTripStartDate={(startDate) => changeSchedule(
+              tripEndDate && startDate > tripEndDate ? { startDate, endDate: startDate } : { startDate }
+            )}
             tripEndDate={tripEndDate}
-            onChangeTripEndDate={setTripEndDate}
+            onChangeTripEndDate={(endDate) => changeSchedule({ endDate })}
             tripTime={tripTime}
-            onChangeTripTime={setTripTime}
+            onChangeTripTime={(startTime) => changeSchedule({ startTime })}
             primaryWaypoints={primaryWaypoints}
             onAddStop={handleAddStop}
             onRemoveStop={handleRemoveStop}
