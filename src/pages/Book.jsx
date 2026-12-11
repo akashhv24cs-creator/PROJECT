@@ -35,7 +35,6 @@ import SelectedFleetCard from "../components/fleets/SelectedFleetCard.jsx";
 import { getSelectedFleet, setSelectedFleet, clearSelectedFleet, ZENERA_FLEET_EVENT } from "../services/selectedFleet";
 import Navbar from "../../Navbar.jsx";
 import { useFleetPricing, resolveVehicle, calculateTripDays, calculateAuthoritativeFare } from "../services/fleet.service";
-import { calculateFareWithGST, validateFareDetails } from "../utils/fareCalculation";
 import { LINKS } from "../../index.js";
 
 
@@ -586,7 +585,7 @@ export default function BookPage() {
         startDate: tripStartDate,
         endDate: tripEndDate,
         advancePercent: advancePercent,
-      });
+      }, selectedVehicle);
 
       // Only apply this response if no newer request has been fired since.
       if (requestId === estimateRequestIdRef.current && res && res.estimate) {
@@ -730,44 +729,14 @@ export default function BookPage() {
   // Active authoritative fare ledger
   const activeFareLedger = backendEstimate || clientAuthoritativeFallback;
 
-  // Central Fare & GST Calculation (Single Source of Truth)
-  const fareDetails = useMemo(() => {
-    if (!activeFareLedger) return null;
-    const base = activeFareLedger?.baseFare || activeFareLedger?.baseVehicleFare || 0;
-    const driver = activeFareLedger?.totalAllowance || activeFareLedger?.driverAllowance || 0;
-    if (base > 0) {
-      try {
-        const details = calculateFareWithGST(base, driver);
-        if (validateFareDetails(details)) {
-          return details;
-        }
-      } catch (err) {
-        console.error("SAFE DIAGNOSTIC LOG — Calculation Error:", err);
-      }
-    }
-    return null;
-  }, [activeFareLedger]);
-
-  const totalAmount = activeFareLedger && typeof fareDetails?.totalFare === "number"
-    ? fareDetails.totalFare
-    : typeof activeFareLedger?.totalEstimate === "number"
-      ? activeFareLedger.totalEstimate
-      : 0;
-
-  // Authoritative Advance & Remaining Balance derived directly from authoritative totalEstimate and selected advancePercent
-  const calculatedAdvanceAmount = useMemo(() => {
-    if (!activeFareLedger || !totalAmount || totalAmount <= 0) return 0;
-    if (fareDetails?.advance && advancePercent === 25) return fareDetails.advance;
-    return Math.round((totalAmount * advancePercent) / 100);
-  }, [activeFareLedger, fareDetails, totalAmount, advancePercent]);
-
-  const calculatedBalanceDue = useMemo(() => {
-    if (!activeFareLedger || !totalAmount || totalAmount <= 0) return 0;
-    return Math.max(0, totalAmount - calculatedAdvanceAmount);
-  }, [activeFareLedger, totalAmount, calculatedAdvanceAmount]);
+  const totalAmount = activeFareLedger?.totalEstimate ?? 0;
+  const calculatedAdvanceAmount = activeFareLedger?.advancePercent === advancePercent
+    ? activeFareLedger.advanceAmount
+    : Math.round(totalAmount * advancePercent / 100);
+  const calculatedBalanceDue = Math.max(0, totalAmount - calculatedAdvanceAmount);
 
   const formatCurrency = (amt) => {
-    if (typeof amt !== "number" || isNaN(amt) || amt <= 0) return "—";
+    if (typeof amt !== "number" || isNaN(amt) || amt < 0) return "—";
     return `₹${Math.round(amt).toLocaleString("en-IN")}`;
   };
 
@@ -932,13 +901,13 @@ export default function BookPage() {
       advanceAmount: calculatedAdvanceAmount,
       balanceDue: calculatedBalanceDue,
       remainingBalance: calculatedBalanceDue,
-      baseFare: fareDetails?.baseCharges || activeFareLedger.baseFare || activeFareLedger.baseVehicleFare,
-      baseVehicleFare: fareDetails?.baseCharges || activeFareLedger.baseVehicleFare || activeFareLedger.baseFare,
-      driverAllowance: fareDetails?.driverAllowance ?? (activeFareLedger.totalAllowance || activeFareLedger.driverAllowance),
-      totalAllowance: fareDetails?.driverAllowance ?? (activeFareLedger.totalAllowance || activeFareLedger.driverAllowance),
-      platformFee: fareDetails?.platformFee || activeFareLedger.platformFee || 95,
-      gst: fareDetails?.gst || activeFareLedger.gst || activeFareLedger.gstAmount,
-      taxes: fareDetails?.gst || activeFareLedger.gst || activeFareLedger.gstAmount,
+      baseFare: activeFareLedger.baseFare || activeFareLedger.baseVehicleFare,
+      baseVehicleFare: activeFareLedger.baseVehicleFare || activeFareLedger.baseFare,
+      driverAllowance: activeFareLedger.totalAllowance ?? activeFareLedger.driverAllowance,
+      totalAllowance: activeFareLedger.totalAllowance ?? activeFareLedger.driverAllowance,
+      platformFee: activeFareLedger.platformFee ?? 95,
+      gst: activeFareLedger.gst ?? activeFareLedger.gstAmount,
+      taxes: activeFareLedger.gst ?? activeFareLedger.gstAmount,
       discounts: 0,
       ratePerKm: activeFareLedger.vehicleRatePerKm || selectedVehicle.pricePerKm,
       pricePerKm: activeFareLedger.pricePerKm || selectedVehicle.pricePerKm,
@@ -1259,7 +1228,7 @@ export default function BookPage() {
                       </span>
                     </div>
                     <span className="font-mono font-bold text-charcoal dark:text-white shrink-0">
-                      {formatCurrency(activeFareLedger.platformFee || 95)}
+                      {formatCurrency(activeFareLedger.platformFee ?? 95)}
                     </span>
                   </div>
 
@@ -1267,14 +1236,14 @@ export default function BookPage() {
                   <div className="flex items-center justify-between">
                     <div>
                       <span className="font-medium text-charcoal dark:text-white block">
-                        Applicable Govt Taxes & GST ({`${(fareDetails?.gstRate ?? 0.05) * 100}%`})
+                        Applicable Govt Taxes & GST ({`${(activeFareLedger?.gstRate ?? 0.05) * 100}%`})
                       </span>
                       <span className="text-[10px] text-slate-400">
                         Official tour operator tax invoice provided with digital receipt
                       </span>
                     </div>
                     <span className="font-mono font-bold text-charcoal dark:text-white shrink-0">
-                      {formatCurrency(fareDetails?.gst || activeFareLedger.gst || activeFareLedger.gstAmount)}
+                      {formatCurrency(activeFareLedger.gst ?? activeFareLedger.gstAmount)}
                     </span>
                   </div>
 

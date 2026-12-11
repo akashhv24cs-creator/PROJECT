@@ -12,7 +12,7 @@ import {
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions, auth } from "../config/firebase";
-import { calculateAuthoritativeFare, calculateTripDays } from "./fleet.service";
+import { calculateAuthoritativeFare, calculateTripDays, type FleetVehicle } from "./fleet.service";
 import { calculateFareWithGST } from "../utils/fareCalculation";
 import { calculateCancellationEstimate, getTripStartDateTime } from "../utils/cancellationPolicy";
 import type {
@@ -386,7 +386,8 @@ export const formatBookingErrorMessage = (rawError: any, defaultMsg: string): st
  * Calls Cloud Function or runs authoritative calculation engine to get exact pricing ledger.
  */
 export const estimateTripCost = async (
-  params: EstimateTripCostParams
+  params: EstimateTripCostParams,
+  selectedVehicle?: FleetVehicle
 ): Promise<EstimateTripCostResult> => {
   const startDateIso =
     params.startDate instanceof Date ? params.startDate.toISOString() : new Date(params.startDate).toISOString();
@@ -429,7 +430,11 @@ export const estimateTripCost = async (
         typeof (est.baseFare || est.baseVehicleFare || est.totalEstimate) === "number") {
       const baseCharges = Number(est.baseFare || est.baseVehicleFare) || 0;
       const driverAllowance = Number(est.driverAllowance || est.totalAllowance) || 0;
-      const calculated = baseCharges > 0 ? calculateFareWithGST(baseCharges, driverAllowance) : null;
+      const tier = Number(est.advancePercent ?? params.advancePercent ?? 25);
+      const calculated = baseCharges > 0 ? calculateFareWithGST(baseCharges, driverAllowance, tier) : null;
+      const total = Number(est.totalEstimate) || Number(est.totalFare) || calculated?.totalFare || 0;
+      const advance = Number(est.advanceAmount) || Math.round(total * tier / 100);
+      const balance = Math.max(0, total - advance);
       const minKmPerDay = Number(est.minKmPerDay) || 300;
       const packageKm = Number(est.kmIncluded || est.minimumDistanceKm || est.minimumBillableKm) || (minKmPerDay * tripDays);
 
@@ -453,18 +458,18 @@ export const estimateTripCost = async (
           baseVehicleFare: baseCharges,
           driverAllowance: driverAllowance,
           totalAllowance: driverAllowance,
-          platformFee: calculated?.platformFee ?? (Number(est.platformFee) || 95),
-          taxableAmount: calculated?.subtotal ?? (Number(est.taxableAmount || est.subtotal) || 0),
-          subtotal: calculated?.subtotal ?? (Number(est.subtotal || est.taxableAmount) || 0),
-          gstRate: calculated?.gstRate ?? 0.05,
-          gstAmount: calculated?.gst ?? (Number(est.gstAmount || est.gst) || 0),
-          gst: calculated?.gst ?? (Number(est.gst) || 0),
-          totalEstimate: calculated?.totalFare ?? (Number(est.totalEstimate || est.totalFare) || 0),
-          totalFare: calculated?.totalFare ?? (Number(est.totalFare || est.totalEstimate) || 0),
-          advancePercent: Number(est.advancePercent) || 25,
-          advanceAmount: calculated?.advance ?? (Number(est.advanceAmount) || 0),
-          balanceDue: calculated ? (calculated.totalFare - calculated.advance) : (Number(est.balanceDue || est.remainingBalance) || 0),
-          remainingBalance: calculated ? (calculated.totalFare - calculated.advance) : (Number(est.remainingBalance || est.balanceDue) || 0),
+          platformFee: Number(est.platformFee ?? calculated?.platformFee ?? 95),
+          taxableAmount: Number(est.taxableAmount ?? est.subtotal ?? calculated?.subtotal ?? 0),
+          subtotal: Number(est.subtotal ?? est.taxableAmount ?? calculated?.subtotal ?? 0),
+          gstRate: Number(est.gstRate ?? 0.05),
+          gstAmount: Number(est.gstAmount ?? est.gst ?? calculated?.gst ?? 0),
+          gst: Number(est.gst ?? est.gstAmount ?? calculated?.gst ?? 0),
+          totalEstimate: total,
+          totalFare: total,
+          advancePercent: tier,
+          advanceAmount: advance,
+          balanceDue: balance,
+          remainingBalance: balance,
           legs: Array.isArray(est.legs) ? est.legs : Array.isArray(est.routeLegs) ? est.routeLegs : undefined,
           routeLegs: Array.isArray(est.routeLegs) ? est.routeLegs : Array.isArray(est.legs) ? est.legs : undefined,
           orderedItinerary: Array.isArray(est.orderedItinerary) ? est.orderedItinerary : undefined,
@@ -480,7 +485,7 @@ export const estimateTripCost = async (
 
   // Single Authoritative Pure Engine Fallback (guarantees mathematical accuracy for client offline estimation)
   const pureFare = calculateAuthoritativeFare({
-    vehicle: params.vehicleId || params.vehicleType || params.vehicleName,
+    vehicle: selectedVehicle ?? (params.vehicleId || params.vehicleType || params.vehicleName),
     origin: params.origin || params.pickupLocation || params.startLocation,
     pickupLocation: params.pickupLocation || params.origin || params.startLocation,
     destination: params.destination,

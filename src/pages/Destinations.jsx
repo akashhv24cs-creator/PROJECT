@@ -433,7 +433,7 @@ export default function DestinationsPage() {
           </p>
 
           {/* Minimal Filter Tabs Pill Bar */}
-          <div className="flex items-center justify-center gap-2 sm:gap-3 overflow-x-auto no-scrollbar py-4 mt-2">
+          <div className="flex items-center justify-start sm:justify-center gap-2 sm:gap-3 overflow-x-auto no-scrollbar py-4 mt-2">
             {CATEGORY_TABS.map((tab) => {
               const isActive = selectedCategory === tab.id;
               return (
@@ -607,7 +607,7 @@ export default function DestinationsPage() {
           </div>
 
           {/* Left & Right Arrow Navigation Controls */}
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between mt-4">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-2 items-center gap-3 sm:flex sm:justify-between mt-4">
             {/* Prev Button */}
             <button
               type="button"
@@ -622,13 +622,13 @@ export default function DestinationsPage() {
             </button>
 
             {/* Minimal Progress Indicator */}
-            <div className="flex flex-col items-center gap-1.5">
+            <div className="order-last col-span-2 flex flex-col items-center gap-1.5 sm:order-none">
               <span className="text-xs font-heading font-extrabold uppercase tracking-widest text-slate-500 dark:text-slate-400">
                 {String(activeIndex + 1).padStart(2, "0")} / {String(totalCount).padStart(2, "0")}
               </span>
 
               {/* Progress Segment Dots */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap justify-center items-center gap-1.5">
                 {filteredDestinations.map((_, pIdx) => (
                   <button
                     key={pIdx}

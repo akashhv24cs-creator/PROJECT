@@ -93,7 +93,8 @@ export function normalizeCityName(rawName: string): string {
  */
 export async function reverseGeocodeCoordinates(
   lat: number,
-  lng: number
+  lng: number,
+  allowNearestHub = true
 ): Promise<{ city: string; state?: string }> {
   // 1. Try BigDataCloud API
   try {
@@ -103,7 +104,7 @@ export async function reverseGeocodeCoordinates(
     );
     if (res.ok) {
       const data = await res.json();
-      const rawCity = data.city || data.locality || data.principalSubdivision;
+      const rawCity = data.city || data.locality || (allowNearestHub && data.principalSubdivision);
       if (rawCity && typeof rawCity === "string") {
         return {
           city: normalizeCityName(rawCity),
@@ -138,6 +139,8 @@ export async function reverseGeocodeCoordinates(
   } catch (_) {
     // Continue to next tier
   }
+
+  if (!allowNearestHub) throw new Error("Could not resolve pickup city");
 
   // 3. Robust Offline Fallback: Find closest canonical Indian city by Haversine distance
   let closestCity = "Bangalore";

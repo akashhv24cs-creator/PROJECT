@@ -109,6 +109,7 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(null); // 'missing' | 'not-found' | 'unauthorized' | null
   const [isProcessing, setIsProcessing] = useState(false);
+  const [acceptedQuoteKey, setAcceptedQuoteKey] = useState(null);
   const [paymentError, setPaymentError] = useState(null);
   const [statusModalState, setStatusModalState] = useState(null); // 'processing' | 'failed' | 'pending' | null
 
@@ -488,7 +489,11 @@ export default function CheckoutPage() {
     (selectedQuote.advanceAmount != null && Number(selectedQuote.advanceAmount) !== booking.checkoutQuote.advanceAmount) ||
     (selectedQuote.totalAmount != null && Number(selectedQuote.totalAmount) !== booking.checkoutQuote.totalAmount)
   );
-  const hasBookingQuote = Boolean(!quoteMismatch && booking?.checkoutQuote && activeBookingId &&
+  const quoteKey = booking?.checkoutQuote && JSON.stringify([
+    booking.id, booking.checkoutQuote.totalAmount, booking.checkoutQuote.advancePercent, booking.checkoutQuote.advanceAmount,
+  ]);
+  const needsQuoteReview = quoteMismatch && acceptedQuoteKey !== quoteKey;
+  const hasBookingQuote = Boolean(!needsQuoteReview && booking?.checkoutQuote && activeBookingId &&
     (booking.id === activeBookingId || booking.bookingId === activeBookingId));
   const payableNow = hasBookingQuote ? booking.checkoutQuote.advanceAmount : 0;
 
@@ -800,8 +805,26 @@ export default function CheckoutPage() {
             </div>
           </div>
 
-        ) : quoteMismatch ? (
-          <p role="alert">The saved fare or advance differs from your selection. Please return to the fare page and review your booking before paying.</p>
+        ) : needsQuoteReview ? (
+          <section className="mx-auto max-w-lg space-y-4 rounded-2xl border border-orange/30 bg-white p-6 dark:bg-[#0E1A29]">
+            <h2 className="text-xl font-bold">Review your updated fare</h2>
+            <p>Your saved booking has a different quote from the Fleets estimate. Review the amounts before continuing.</p>
+            <table className="w-full text-left text-sm">
+              <thead><tr><th scope="col">Quote</th><th scope="col">Trip total</th><th scope="col">Advance due</th></tr></thead>
+              <tbody>
+                {[["Fleets estimate", selectedQuote], ["Saved booking", booking.checkoutQuote]].map(([label, quote]) => (
+                  <tr key={label}><th scope="row">{label}</th>
+                    <td>{quote.totalAmount == null ? "—" : `₹${Number(quote.totalAmount).toLocaleString("en-IN")}`}</td>
+                    <td>{quote.advanceAmount == null ? "—" : `₹${Number(quote.advanceAmount).toLocaleString("en-IN")}`} ({quote.advancePercent ?? 25}%)</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <button type="button" onClick={() => setAcceptedQuoteKey(quoteKey)} className="rounded-xl bg-orange px-4 py-2 font-bold text-white">
+              Accept saved fare and continue
+            </button>
+            <Link to="/fleets" className="block underline">Return to Fleets</Link>
+          </section>
         ) : booking && !booking.checkoutQuote ? (
           <p role="alert">This booking has no saved payment quote. Please contact support before paying.</p>
         ) : fetchError === "unauthorized" ? (

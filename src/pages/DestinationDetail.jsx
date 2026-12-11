@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import NotFoundPage from "./NotFound.jsx";
 import Navbar from "../../Navbar.jsx";
 import Footer from "../../Footer.jsx";
 import PeopleAlsoVisit from "../components/tripBuilder/PeopleAlsoVisit.jsx";
@@ -22,7 +23,11 @@ export default function DestinationDetailPage() {
   const destination =
     DESTINATIONS.find(
       (d) => d.id.toLowerCase() === (destinationId || "").toLowerCase()
-    ) || DESTINATIONS[0];
+    );
+  return destination ? <DestinationGuide key={destination.id} destination={destination} /> : <NotFoundPage />;
+}
+
+function DestinationGuide({ destination }) {
 
   usePageSEO({
     title: `${destination.name}, ${destination.state} - Multi-Stop Travel Guide & Booking | Zenera Trips`,

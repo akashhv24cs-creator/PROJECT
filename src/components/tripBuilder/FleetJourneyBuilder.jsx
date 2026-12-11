@@ -295,27 +295,19 @@ export default function FleetJourneyBuilder({
       if (onChangePickupLocation) onChangePickupLocation("");
       return;
     }
+    onChangePickupLocation?.(trimmed);
     if (destination && isSameLocation(trimmed, destination)) {
       setPickupError(
         `Pickup origin cannot be the same as destination (${destination.name}).`
       );
       return;
     }
-    if (onChangePickupLocation) {
-      onChangePickupLocation(trimmed);
-    }
+
   };
 
   const handleSelectPickupPreset = (preset) => {
-    setPickupError("");
-    if (destination && isSameLocation(preset, destination)) {
-      setPickupError(`Pickup origin cannot be the same as destination (${destination.name}).`);
-      return;
-    }
     setPickupInput(preset);
-    if (onChangePickupLocation) {
-      onChangePickupLocation(preset);
-    }
+    commitPickupValue(preset);
     setIsPickupFocused(false);
   };
 

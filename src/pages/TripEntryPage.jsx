@@ -17,6 +17,7 @@ import {
   Phone,
 } from "lucide-react";
 import { usePageSEO } from "../hooks/usePageSEO";
+import { reverseGeocodeCoordinates } from "../services/cityTrip.service";
 import { searchPlaces } from "../services/places.service";
 import { calculateRouteLegs } from "../services/route.service";
 import { calculateFareWithGST } from "../utils/fareCalculation";
@@ -159,24 +160,30 @@ export default function TripEntryPage() {
 
   // Detect Location Helper
   const handleDetectLocation = () => {
-    if (navigator.geolocation) {
-      setIsLocating(true);
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setIsLocating(false);
-          setStartingLocation("Bangalore, Karnataka");
-          setFormError("");
-        },
-        () => {
-          setIsLocating(false);
-          setStartingLocation("Bangalore, Karnataka");
-          setFormError("");
-        },
-        { timeout: 7000 }
-      );
-    } else {
-      setStartingLocation("Bangalore, Karnataka");
+    const manualEntry = "Could not detect your pickup city. Please enter your starting location.";
+    if (!navigator.geolocation) {
+      setFormError(manualEntry);
+      return;
     }
+    setIsLocating(true);
+    setFormError("");
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        try {
+          const { city, state } = await reverseGeocodeCoordinates(coords.latitude, coords.longitude, false);
+          setStartingLocation([city, state].filter(Boolean).join(", "));
+        } catch {
+          setFormError(manualEntry);
+        } finally {
+          setIsLocating(false);
+        }
+      },
+      () => {
+        setIsLocating(false);
+        setFormError(manualEntry);
+      },
+      { timeout: 7000 }
+    );
   };
 
   // Places Helpers
