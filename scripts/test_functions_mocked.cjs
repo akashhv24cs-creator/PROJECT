@@ -561,34 +561,37 @@ async function runSuite() {
     assert.strictEqual(cancelStore.notifications.length, 0); // No notification
   });
 
-  // Test 16: Webhook zero advance (calls real razorpayWebhookHandler)
-  await test("webhook zero advance: rejects payment when booking advanceAmount is missing or <= 0", async () => {
-    cancelStore.bookings.b_200 = { status: "pending", orderId: "order_200", advanceAmount: 0 };
-    delete cancelStore.payments.b_200;
-    cancelStore.notifications = [];
+  for (const [name, fields] of [
+    ["zero advance and missing total", { advanceAmount: 0 }],
+    ["missing advance", { totalAmount: 1000 }],
+    ["zero advance", { totalAmount: 1000, advanceAmount: 0 }],
+    ["negative advance", { totalAmount: 1000, advanceAmount: -5 }],
+    ["invalid advance", { totalAmount: 1000, advanceAmount: "invalid" }],
+  ]) {
+    await test(`webhook rejects ${name} without confirming the booking`, async () => {
+      cancelStore.bookings.b_200 = { status: "pending", orderId: "order_200", ...fields };
+      delete cancelStore.payments.b_200;
+      cancelStore.notifications = [];
 
-    const rawPayload = JSON.stringify({
-      event: "payment.captured",
-      payload: {
-        payment: {
-          entity: {
-            id: "pay_200",
-            order_id: "order_200",
-            amount: 100000,
-            currency: "INR",
-            notes: { bookingId: "b_200" },
-          },
-        },
-      },
+      const entity = {
+        id: "pay_200",
+        order_id: "order_200",
+        amount: 100000,
+        currency: "INR",
+        notes: { bookingId: "b_200" },
+      };
+      const rawPayload = JSON.stringify({
+        event: "payment.captured",
+        payload: { payment: { entity } },
+      });
+      const res = await callRealRazorpayWebhook({ rawPayload });
+      assert.strictEqual(res.status, 400);
+      assert.strictEqual(res.body.status, "missing_advance_amount");
+      assert.strictEqual(cancelStore.bookings.b_200.status, "pending");
+      assert.strictEqual(cancelStore.payments.b_200, undefined);
+      assert.strictEqual(cancelStore.notifications.length, 0);
     });
-
-    const res = await callRealRazorpayWebhook({ rawPayload });
-
-    assert.strictEqual(res.status, 400);
-    assert.strictEqual(res.body.status, "missing_advance_amount");
-    assert.strictEqual(cancelStore.bookings.b_200.status, "pending"); // No write
-    assert.strictEqual(cancelStore.notifications.length, 0); // No notification
-  });
+  }
 
   // Test 17: Webhook duplicate event on already confirmed booking with SAME paymentId (calls real razorpayWebhookHandler)
   await test("webhook duplicate event: confirmed booking with SAME paymentId does nothing (no writes, no notifications)", async () => {

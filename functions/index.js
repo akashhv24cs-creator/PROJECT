@@ -1131,8 +1131,7 @@ function requireBookingTotal(booking) {
   throw new HttpsError("failed-precondition", "Booking is missing authoritative total fare; contact support before paying.");
 }
 
-async function expectedOrderAmount(tx, booking, bookingId, orderId, currency, total) {
-  const record = (await tx.get(db.collection("payments").doc(bookingId))).data();
+function expectedOrderAmount(record, booking, bookingId, orderId, currency, total) {
   if (record?.amountInPaise != null) {
     if (record.bookingId !== bookingId || record.userId !== booking.userId ||
         (record.orderId || record.razorpayOrderId) !== orderId ||
@@ -1528,7 +1527,8 @@ exports.verifyRazorpayPayment = onCall(
         const authoritativeTotal = requireBookingTotal(bookingData);
 
         const currency = bookingData.currency || "INR";
-        const expectedAmount = await expectedOrderAmount(transaction, bookingData, cleanBookingId, razorpayOrderId, currency, authoritativeTotal);
+        const paymentOrder = (await transaction.get(db.collection("payments").doc(cleanBookingId))).data();
+        const expectedAmount = expectedOrderAmount(paymentOrder, bookingData, cleanBookingId, razorpayOrderId, currency, authoritativeTotal);
         if (paymentDetail.status !== "captured" || paymentDetail.currency !== currency ||
             !Number.isSafeInteger(paymentDetail.amount) || paymentDetail.amount !== Math.round(expectedAmount * 100)) {
           throw new HttpsError("failed-precondition", "Captured payment does not match the stored order amount or currency.");
@@ -1885,8 +1885,17 @@ async function razorpayWebhookHandler(req, res) {
                 return { aborted: true, reason: "order_id_mismatch", status: 400 };
               }
 
+              const paymentOrder = (await transaction.get(db.collection("payments").doc(cleanBookingId))).data();
+              // Legacy bookings without a stored order amount must specify the advance.
+              if (paymentOrder?.amountInPaise == null) {
+                const advance = Number(currentBooking.advanceAmount ?? currentBooking.advanceFare);
+                if (!Number.isFinite(advance) || advance <= 0) {
+                  return { aborted: true, reason: "missing_advance_amount", status: 400 };
+                }
+              }
+
               const totalAmount = requireBookingTotal(currentBooking);
-              const authoritativeAdvance = await expectedOrderAmount(transaction, currentBooking, cleanBookingId, orderId, currency, totalAmount);
+              const authoritativeAdvance = expectedOrderAmount(paymentOrder, currentBooking, cleanBookingId, orderId, currency, totalAmount);
               if (amountPaise > Math.round(authoritativeAdvance * 100)) {
                 return { aborted: true, reason: "amount_mismatch", status: 400 };
               }
