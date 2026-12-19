@@ -24,6 +24,7 @@ export default function LandingTransitionWrapper() {
   const [showOverlay, setShowOverlay] = useState(false);
   const triggeredRef = useRef(false);
   const touchStartYRef = useRef(null);
+  const wheelAccumRef = useRef(0);
 
   const triggerTransition = useCallback(() => {
     if (triggeredRef.current || phase !== "landing") return;
@@ -41,7 +42,7 @@ export default function LandingTransitionWrapper() {
     };
   }, [showOverlay]);
 
-  // Listen for downward scroll intent (wheel, touch swipe up, keyboard) on landing phase
+  // Listen for downward scroll intent (mouse wheel, scrollbar, touch swipe up, keyboard) on landing phase
   useEffect(() => {
     if (phase !== "landing") return;
 
@@ -55,7 +56,26 @@ export default function LandingTransitionWrapper() {
     const handleWheel = (e) => {
       if (triggeredRef.current) return;
       if (isInsideScrollableDropdown(e.target)) return;
-      if (e.deltaY > 12) {
+
+      // Normalize deltaY across pixel (0), line (1 - e.g. Firefox), and page (2) wheel modes
+      let normalizedDelta = e.deltaY;
+      if (e.deltaMode === 1) normalizedDelta *= 32;
+      else if (e.deltaMode === 2) normalizedDelta *= window.innerHeight;
+
+      if (normalizedDelta <= 0) {
+        wheelAccumRef.current = 0;
+        return;
+      }
+
+      wheelAccumRef.current += normalizedDelta;
+      if (normalizedDelta > 6 || wheelAccumRef.current >= 12) {
+        triggerTransition();
+      }
+    };
+
+    const handleWindowScroll = () => {
+      if (triggeredRef.current) return;
+      if (window.scrollY > 8) {
         triggerTransition();
       }
     };
@@ -91,12 +111,14 @@ export default function LandingTransitionWrapper() {
     };
 
     window.addEventListener("wheel", handleWheel, { passive: true });
+    window.addEventListener("scroll", handleWindowScroll, { passive: true });
     window.addEventListener("touchstart", handleTouchStart, { passive: true });
     window.addEventListener("touchmove", handleTouchMove, { passive: true });
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
       window.removeEventListener("wheel", handleWheel);
+      window.removeEventListener("scroll", handleWindowScroll);
       window.removeEventListener("touchstart", handleTouchStart);
       window.removeEventListener("touchmove", handleTouchMove);
       window.removeEventListener("keydown", handleKeyDown);

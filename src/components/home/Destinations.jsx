@@ -18,9 +18,32 @@ const pageSize = 6;
 export default function Destinations() {
   const [index, setIndex] = useState(0);
   const strip = useRef(null);
+  const touchStartX = useRef(null);
   const place = cards[index] || cards[0];
   const totalPages = Math.ceil(cards.length / pageSize);
   const activePage = Math.floor(index / pageSize);
+
+  const prevIndex = (index - 1 + cards.length) % cards.length;
+  const nextIndex = (index + 1) % cards.length;
+  const mobileDeck = [
+    { card: cards[prevIndex], slot: "prev", targetIndex: prevIndex },
+    { card: cards[index], slot: "active", targetIndex: index },
+    { card: cards[nextIndex], slot: "next", targetIndex: nextIndex },
+  ];
+
+  function handleMobileTouchStart(e) {
+    if (e.touches.length === 1) {
+      touchStartX.current = e.touches[0].clientX;
+    }
+  }
+
+  function handleMobileTouchEnd(e) {
+    if (touchStartX.current === null || e.changedTouches.length === 0) return;
+    const dx = touchStartX.current - e.changedTouches[0].clientX;
+    touchStartX.current = null;
+    if (dx > 36) select(index + 1);
+    else if (dx < -36) select(index - 1);
+  }
 
   function select(next) {
     const selected = (next + cards.length) % cards.length;
@@ -169,6 +192,57 @@ export default function Destinations() {
                 <MapPin size={14} />
                 {cards[target].name}
               </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Mobile-Only Tilted 3-Card Carousel (Desktop Untouched) */}
+      <div
+        className="destination-map__mobile-stage"
+        onTouchStart={handleMobileTouchStart}
+        onTouchEnd={handleMobileTouchEnd}
+        aria-roledescription="carousel"
+        aria-label="Featured destinations"
+      >
+        <div className="destination-map__mobile-track">
+          {mobileDeck.map(({ card, slot, targetIndex }) => {
+            if (!card) return null;
+            const isActive = slot === "active";
+            const cardDistance = card.distance ? card.distance.split(" (")[0].trim() : "";
+            const bgUrl = card.id === "coorg" ? "/hero-scenic-road.jpg" : card.image;
+
+            return (
+              <article
+                key={`${slot}-${card.id}`}
+                onClick={!isActive ? () => select(targetIndex) : undefined}
+                aria-hidden={!isActive}
+                className={`destination-map__mobile-card destination-map__mobile-card--${slot}`}
+                style={{ backgroundImage: `url("${bgUrl}")` }}
+              >
+                <div className="destination-map__mobile-scrim" aria-hidden="true" />
+                <div className="destination-map__mobile-copy">
+                  <p className="destination-map__mobile-eyebrow">Featured destination</p>
+                  <h3>{card.name}</h3>
+                  {card.tagline && <p className="destination-map__mobile-subtitle">{card.tagline}</p>}
+                  <p className="destination-map__mobile-facts">
+                    <span>
+                      <MapPin size={13} />
+                      {cardDistance}
+                    </span>
+                    <span aria-hidden="true">|</span>
+                    <span>
+                      <CalendarDays size={13} />
+                      {card.duration}
+                    </span>
+                  </p>
+                  {isActive && (
+                    <Link className="destination-map__mobile-explore" to={`/destinations/${card.id}`}>
+                      Explore {card.name} <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
+                  )}
+                </div>
+              </article>
             );
           })}
         </div>
