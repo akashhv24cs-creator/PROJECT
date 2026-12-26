@@ -1,3 +1,4 @@
+import { indiaToday, webSchedule } from "../../../functions/webSchedule.mjs";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -23,11 +24,7 @@ export default function HomeFareEstimator() {
   const [startTime, setStartTime] = useState("06:00");
   const [endDate, setEndDate] = useState("");
 
-  const getTodayDate = () => {
-    const now = new Date();
-    const pad = (n) => String(n).padStart(2, "0");
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  };
+  const getTodayDate = indiaToday;
 
   const [selectedVehicle, setSelectedVehicle] = useState(() => {
     const stored = getSelectedFleet();
@@ -98,10 +95,13 @@ export default function HomeFareEstimator() {
     const canonicalVehicle = resolveVehicle(selectedVehicle?.name);
     // Explicitly persist selected fleet in booking state
     setSelectedFleet(canonicalVehicle);
-    const startDateTime = new Date(`${startDate}T${startTime}:00`);
-    const endDateTime = new Date(`${endDate}T20:00:00`);
-    const startISO = isNaN(startDateTime.getTime()) ? `${startDate}T06:00:00.000Z` : startDateTime.toISOString();
-    const endISO = isNaN(endDateTime.getTime()) ? `${endDate}T20:00:00.000Z` : endDateTime.toISOString();
+    const schedule = webSchedule(startDate, endDate, startTime);
+    if (schedule.error) {
+      setErrorMessage(schedule.error);
+      return;
+    }
+    const startISO = schedule.startDateTime.toISOString();
+    const endISO = schedule.endDateTime.toISOString();
 
     setIsProcessing(true);
     try {

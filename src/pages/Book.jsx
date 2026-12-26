@@ -1,3 +1,4 @@
+import { indiaToday, webSchedule } from "../../functions/webSchedule.mjs";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -57,7 +58,7 @@ export default function BookPage() {
     description:
       "Choose your vehicle from our verified fleet, review real server-authoritative pricing, customize your journey, and book instantly.",
     robots: "index, follow",
-    canonical: "https://zenera-trips.web.app/fleets",
+    canonical: "https://zeneraindia.com/fleets",
   });
 
   // Helper to read cached guest booking draft
@@ -69,10 +70,15 @@ export default function BookPage() {
       return null;
     }
   };
-  const cachedDraft = getCachedDraft();
 
   // URL Query Parameters & State prefill
   const searchParams = new URLSearchParams(location.search);
+  // A new route must not inherit stops, dates or fare choices from a
+  // previous guest checkout. A plain return to Fleets can resume the draft.
+  const hasRoute = ["pickup", "from", "origin", "destination", "to", "route", "stops"]
+    .some((key) => searchParams.has(key)) ||
+    location.state?.destination || location.state?.pickupLocation || location.state?.startLocation;
+  const cachedDraft = hasRoute ? null : getCachedDraft();
   const initialPickup =
     searchParams.get("pickup") ||
     searchParams.get("from") ||
@@ -95,7 +101,7 @@ export default function BookPage() {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean)
-    : location.state?.stops ||
+    : location.state?.stops || location.state?.detailedDestinations ||
       (Array.isArray(cachedDraft?.detailedDestinations) ? cachedDraft.detailedDestinations : null) ||
       (Array.isArray(cachedDraft?.secondaryStops) ? cachedDraft.secondaryStops.map((s) => s.name || s) : null) ||
       [];
@@ -255,7 +261,9 @@ export default function BookPage() {
   const [userStops, setUserStops] = useState(() => {
     if (initialStops.length > 0) {
       const allStops = getAllAvailableStops();
-      return initialStops.map((stopName, idx) => {
+      return initialStops
+        .map((stop) => typeof stop === "string" ? stop.trim() : stop?.name?.trim())
+        .filter(Boolean).map((stopName, idx) => {
         const found = allStops.find(
           (s) =>
             s.name.toLowerCase() === stopName.toLowerCase() ||
@@ -284,11 +292,7 @@ export default function BookPage() {
     return [];
   });
 
-  const getTodayDateStr = () => {
-    const now = new Date();
-    const pad = (n) => String(n).padStart(2, "0");
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  };
+  const getTodayDateStr = indiaToday;
 
   // 3. Trip Date & Schedule State
   const getDefaultStartDate = () => {
@@ -860,11 +864,9 @@ export default function BookPage() {
       return;
     }
 
-    const startDateTime = new Date(`${tripStartDate}T${tripTime}:00`);
-    const endDateTime = new Date(`${tripEndDate}T20:00:00`);
-
-    if (!Number.isFinite(startDateTime.getTime()) || !Number.isFinite(endDateTime.getTime())) {
-      setCheckoutError("Please select valid travel dates and a pickup time.");
+    const { error, startDateTime, endDateTime } = webSchedule(tripStartDate, tripEndDate, tripTime);
+    if (error) {
+      setCheckoutError(error);
       return;
     }
     if (!selectedVehicle || !activeFareLedger || !(totalAmount > 0)) {

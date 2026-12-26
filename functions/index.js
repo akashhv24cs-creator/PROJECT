@@ -1209,6 +1209,14 @@ exports.createRazorpayOrder = onCall(
         throw new HttpsError("permission-denied", "Unauthorized: you do not have permission to pay for this booking");
       }
 
+      // Apply the pickup cutoff only to initial orders. Existing customers
+      // can still settle an outstanding balance after departure.
+      if (bookingData.bookingChannel === "Website" && bookingData.paymentStatus === "pending" &&
+          Number(bookingData.amountPaid || 0) === 0 &&
+          parseTripStartDateTimeServer(bookingData).getTime() <= Date.now()) {
+        throw new HttpsError("failed-precondition", "Pickup time has passed. Please select a new schedule.");
+      }
+
       if (bookingData.status === "cancelled" || bookingData.status === "refunded") {
         throw new HttpsError("failed-precondition", "Booking has been cancelled and cannot accept new payments");
       }
@@ -2214,7 +2222,18 @@ const bookingCallable = (isWeb) => onCall(
     }
 
     const uid = request.auth.uid;
-    const data = request.data || {};
+    const data = { ...request.data };
+
+    if (isWeb) {
+      const { webSchedule } = await import("./webSchedule.mjs");
+      const start = data.requestedStartDate || data.startDate;
+      const end = data.requestedEndDate || data.endDate;
+      const time = data.tripTime || data.time;
+      const schedule = webSchedule(start, end, time);
+      if (schedule.error) throw new HttpsError("invalid-argument", schedule.error);
+      // Keep the aliases used for cancellation and display consistent.
+      Object.assign(data, { departureDate: start, departureTime: time, travelDate: start, tripTime: time, time });
+    }
 
     // Status categories for robust booking lifecycle & idempotency evaluation (OBS-001)
     const TERMINAL_BOOKING_STATUSES = ["cancelled", "completed", "trip_completed", "reviewed", "refunded"];
@@ -2225,7 +2244,7 @@ const bookingCallable = (isWeb) => onCall(
       if (!isWeb) return true;
       const start = data.requestedStartDate || data.startDate;
       const end = data.requestedEndDate || data.endDate;
-      if (!start || !end) return true;
+      if ((saved.tripTime || saved.time) !== data.tripTime) return false;
       return String(saved.requestedStartDate || saved.startDate).slice(0, 10) === String(start).slice(0, 10) &&
         String(saved.requestedEndDate || saved.endDate).slice(0, 10) === String(end).slice(0, 10) &&
         (saved.tripDays == null || Number(saved.tripDays) === calculateTripDays(start, end));

@@ -18,7 +18,7 @@ export default function HomePage({ hideNavbar = false }) {
     description:
       "Explore top travel destinations, hill stations, beaches, pilgrimage sites and plan comfortable outstation cab journeys with verified drivers.",
     robots: "index, follow",
-    canonical: "https://zenera-trips.web.app/home",
+    canonical: "https://zeneraindia.com/home",
   });
 
   useEffect(() => {

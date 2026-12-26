@@ -19,14 +19,18 @@ const callablesToCheck = [
   'verifyRazorpayPayment',
   'getPaymentStatus',
   'createBooking',
+  'createWebBooking',
   'cancelBooking',
   'approveBookingCancellation',
   'rejectBookingCancellation'
 ];
 
 for (const name of callablesToCheck) {
-  const regex = new RegExp('exports\\.' + name + '\\s*=\\s*onCall\\(\\s*\\{[\\s\\S]*?region:\\s*"us-central1",[\\s\\S]*?cors:\\s*true,[\\s\\S]*?invoker:\\s*"public"');
-  const match = regex.test(funcContent);
+  const usesFactory = name === 'createBooking' || name === 'createWebBooking';
+  const declaration = usesFactory ? 'const bookingCallable = (isWeb) =>' : 'exports.' + name + ' =';
+  const options = funcContent.split(declaration)[1]?.match(/^\s*onCall\(\s*\{([^}]*)\}/)?.[1] || '';
+  const match = (!usesFactory || funcContent.includes('exports.' + name + ' = bookingCallable(' + (name === 'createWebBooking') + ')')) &&
+    /region:\s*"us-central1"/.test(options) && /cors:\s*true/.test(options) && /invoker:\s*"public"/.test(options);
   console.log(`Function check ${name}:`, match ? 'PASS' : 'FAIL');
   if (!match) {
     console.error(`Check failed for ${name}`);

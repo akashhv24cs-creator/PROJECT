@@ -208,6 +208,8 @@ db.runTransaction = async (updateFunction) => {
 
 // Authoritative Cloud Functions imports from functions/index.js
 const {
+  createWebBooking,
+  createRazorpayOrder,
   razorpayWebhookHandler,
   approveBookingCancellation,
   parseTripStartDateTimeServer,
@@ -257,6 +259,24 @@ async function callRealRazorpayWebhook({ rawPayload, headers = {} }) {
 }
 
 async function runSuite() {
+  await test("Expired unpaid web trips cannot start a payment", async () => {
+    cancelStore.bookings.expired_web = {
+      userId: "schedule-test", bookingChannel: "Website", paymentStatus: "pending",
+      amountPaid: 0, requestedStartDate: "2001-01-01", tripTime: "22:30",
+    };
+    await assert.rejects(createRazorpayOrder.run({
+      auth: { uid: "schedule-test" }, data: { bookingId: "expired_web", amount: 500 },
+    }), (err) => err.code === "failed-precondition" && /Pickup time has passed/.test(err.message));
+    delete cancelStore.bookings.expired_web;
+  });
+
+  await test("Web reservations reject elapsed pickup before database access", async () => {
+    await assert.rejects(createWebBooking.run({
+      auth: { uid: "schedule-test" },
+      data: { startDate: "2001-01-01", endDate: "2001-01-01", time: "22:30" },
+    }), (err) => err.code === "invalid-argument" && /future pickup/.test(err.message));
+  });
+
   console.log("[1. computeBackendTripFare Security & Authorization Tests (functions/lib/payments.js)]");
 
   // Test 1: Throws HttpsError when distance cannot be computed

@@ -17,8 +17,8 @@ export interface PageSEOOptions {
 const DEFAULT_TITLE = "Zenera Trips - Discover Destinations and Book Outstation trips";
 const DEFAULT_DESCRIPTION =
   "Book Tempo Travellers, Buses, SUVs & Sedans for outstation trips from Bangalore. Live GPS tracking, verified drivers, and secure payments.";
-const DEFAULT_CANONICAL = "https://zenera-trips.web.app/";
-const DEFAULT_OG_IMAGE = "https://zenera-trips.web.app/og-image.png";
+const DEFAULT_CANONICAL = "https://zeneraindia.com/";
+const DEFAULT_OG_IMAGE = "https://zeneraindia.com/og-image.png";
 
 /**
  * Lightweight React hook to manage dynamic route-level SEO metadata.

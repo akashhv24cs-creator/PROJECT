@@ -18,7 +18,7 @@ const pageSize = 6;
 export default function Destinations() {
   const [index, setIndex] = useState(0);
   const strip = useRef(null);
-  const touchStartX = useRef(null);
+  const touchStart = useRef(null);
   const place = cards[index] || cards[0];
   const totalPages = Math.ceil(cards.length / pageSize);
   const activePage = Math.floor(index / pageSize);
@@ -32,17 +32,19 @@ export default function Destinations() {
   ];
 
   function handleMobileTouchStart(e) {
-    if (e.touches.length === 1) {
-      touchStartX.current = e.touches[0].clientX;
-    }
+    touchStart.current = e.touches.length === 1 ? e.touches[0] : null;
   }
 
   function handleMobileTouchEnd(e) {
-    if (touchStartX.current === null || e.changedTouches.length === 0) return;
-    const dx = touchStartX.current - e.changedTouches[0].clientX;
-    touchStartX.current = null;
-    if (dx > 36) select(index + 1);
-    else if (dx < -36) select(index - 1);
+    const start = touchStart.current;
+    touchStart.current = null;
+    const end = e.changedTouches[0];
+    if (!start || !end || end.identifier !== start.identifier) return;
+    const dx = start.clientX - end.clientX;
+    const dy = start.clientY - end.clientY;
+    if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      select(index + Math.sign(dx));
+    }
   }
 
   function select(next) {
@@ -202,6 +204,7 @@ export default function Destinations() {
         className="destination-map__mobile-stage"
         onTouchStart={handleMobileTouchStart}
         onTouchEnd={handleMobileTouchEnd}
+        onTouchCancel={() => { touchStart.current = null; }}
         aria-roledescription="carousel"
         aria-label="Featured destinations"
       >
@@ -214,14 +217,23 @@ export default function Destinations() {
 
             return (
               <article
-                key={`${slot}-${card.id}`}
-                onClick={!isActive ? () => select(targetIndex) : undefined}
-                aria-hidden={!isActive}
+                key={card.id}
                 className={`destination-map__mobile-card destination-map__mobile-card--${slot}`}
                 style={{ backgroundImage: `url("${bgUrl}")` }}
               >
                 <div className="destination-map__mobile-scrim" aria-hidden="true" />
-                <div className="destination-map__mobile-copy">
+                {!isActive && (
+                  <button
+                    type="button"
+                    className="absolute inset-0 z-10 focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-orange-500"
+                    aria-label={`Show ${card.name}`}
+                    onClick={() => {
+                      select(targetIndex);
+                      requestAnimationFrame(() => document.querySelector("#destinations .destination-map__mobile-explore")?.focus({ preventScroll: true }));
+                    }}
+                  />
+                )}
+                <div className="destination-map__mobile-copy" aria-hidden={!isActive}>
                   <p className="destination-map__mobile-eyebrow">Featured destination</p>
                   <h3>{card.name}</h3>
                   {card.tagline && <p className="destination-map__mobile-subtitle">{card.tagline}</p>}

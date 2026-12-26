@@ -17,4 +17,4 @@ Disallow: /login
 Disallow: /firebase-test
 
 # Host & Sitemap
-Sitemap: https://zenera-trips.web.app/sitemap.xml
+Sitemap: https://zeneraindia.com/sitemap.xml

@@ -25,6 +25,7 @@ export default function LandingTransitionWrapper() {
   const triggeredRef = useRef(false);
   const touchStartYRef = useRef(null);
   const wheelAccumRef = useRef(0);
+  const lastWheel = useRef(0);
 
   const triggerTransition = useCallback(() => {
     if (triggeredRef.current || phase !== "landing") return;
@@ -55,7 +56,9 @@ export default function LandingTransitionWrapper() {
 
     const handleWheel = (e) => {
       if (triggeredRef.current) return;
-      if (isInsideScrollableDropdown(e.target)) return;
+      if (e.ctrlKey || isInsideScrollableDropdown(e.target)) return;
+      if (e.timeStamp - lastWheel.current > 250) wheelAccumRef.current = 0;
+      lastWheel.current = e.timeStamp;
 
       // Normalize deltaY across pixel (0), line (1 - e.g. Firefox), and page (2) wheel modes
       let normalizedDelta = e.deltaY;
@@ -68,14 +71,15 @@ export default function LandingTransitionWrapper() {
       }
 
       wheelAccumRef.current += normalizedDelta;
-      if (normalizedDelta > 6 || wheelAccumRef.current >= 12) {
+      if (wheelAccumRef.current >= 60) {
         triggerTransition();
       }
     };
 
     const handleWindowScroll = () => {
       if (triggeredRef.current) return;
-      if (window.scrollY > 8) {
+      if (window.scrollY > 60 && !isInsideScrollableDropdown(document.activeElement) &&
+          !document.activeElement?.closest("input, textarea, select, [contenteditable]")) {
         triggerTransition();
       }
     };
@@ -98,14 +102,11 @@ export default function LandingTransitionWrapper() {
     };
 
     const handleKeyDown = (e) => {
-      if (triggeredRef.current) return;
-      if (
-        e.key === "ArrowDown" ||
-        e.key === "PageDown" ||
-        (e.key === " " &&
-          !(e.target instanceof HTMLInputElement) &&
-          !(e.target instanceof HTMLTextAreaElement))
-      ) {
+      if (triggeredRef.current || e.defaultPrevented || e.isComposing ||
+          e.altKey || e.metaKey || e.ctrlKey || e.shiftKey ||
+          isInsideScrollableDropdown(e.target) ||
+          e.target?.closest?.("input, textarea, button, select, a, [contenteditable], [role='combobox'], [role='button']")) return;
+      if (["ArrowDown", "PageDown", " "].includes(e.key)) {
         triggerTransition();
       }
     };

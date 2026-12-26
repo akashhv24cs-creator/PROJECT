@@ -289,6 +289,21 @@ function razorpayDevPlugin() {
 }
 
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("/node_modules/")) return;
+          if (/\/@firebase\/(app|component|logger|util)\//.test(id)) return "firebase-core";
+          if (id.includes("/@firebase/webchannel-wrapper/")) return "webchannel";
+          if (id.includes("/@firebase/firestore/")) return "firestore";
+          if (id.includes("/@firebase/auth/")) return "firebase-auth";
+          if (/\/(react|react-dom|scheduler|react-router|react-router-dom)\//.test(id)) return "react";
+          if (/\/(framer-motion|motion-dom|motion-utils)\//.test(id)) return "motion";
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     razorpayDevPlugin(),

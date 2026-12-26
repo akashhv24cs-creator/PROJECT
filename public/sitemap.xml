@@ -1,152 +1,155 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://zeneraindia.com/home</loc></url>
+  <url><loc>https://zeneraindia.com/about</loc></url>
+  <url><loc>https://zeneraindia.com/contact</loc></url>
   <url>
-    <loc>https://zenera-trips.web.app/</loc>
+    <loc>https://zeneraindia.com/</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/book</loc>
+    <loc>https://zeneraindia.com/fleets</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations</loc>
+    <loc>https://zeneraindia.com/destinations</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/packages</loc>
+    <loc>https://zeneraindia.com/packages</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <!-- Individual Destination Detail Pages -->
   <url>
-    <loc>https://zenera-trips.web.app/destinations/mysore</loc>
+    <loc>https://zeneraindia.com/destinations/mysore</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/coorg</loc>
+    <loc>https://zeneraindia.com/destinations/coorg</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/chikmagalur</loc>
+    <loc>https://zeneraindia.com/destinations/chikmagalur</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/ooty</loc>
+    <loc>https://zeneraindia.com/destinations/ooty</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/hampi</loc>
+    <loc>https://zeneraindia.com/destinations/hampi</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/gokarna</loc>
+    <loc>https://zeneraindia.com/destinations/gokarna</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/goa</loc>
+    <loc>https://zeneraindia.com/destinations/goa</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/wayanad</loc>
+    <loc>https://zeneraindia.com/destinations/wayanad</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/sakleshpur</loc>
+    <loc>https://zeneraindia.com/destinations/sakleshpur</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/dandeli</loc>
+    <loc>https://zeneraindia.com/destinations/dandeli</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/udupi</loc>
+    <loc>https://zeneraindia.com/destinations/udupi</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/mangalore</loc>
+    <loc>https://zeneraindia.com/destinations/mangalore</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/kabini</loc>
+    <loc>https://zeneraindia.com/destinations/kabini</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/bandipur</loc>
+    <loc>https://zeneraindia.com/destinations/bandipur</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/shivamogga</loc>
+    <loc>https://zeneraindia.com/destinations/shivamogga</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/jog-falls</loc>
+    <loc>https://zeneraindia.com/destinations/jog-falls</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/dharmasthala</loc>
+    <loc>https://zeneraindia.com/destinations/dharmasthala</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/kukke-subramanya</loc>
+    <loc>https://zeneraindia.com/destinations/kukke-subramanya</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/bengaluru</loc>
+    <loc>https://zeneraindia.com/destinations/bengaluru</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/badami</loc>
+    <loc>https://zeneraindia.com/destinations/badami</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://zenera-trips.web.app/destinations/tirupati</loc>
+    <loc>https://zeneraindia.com/destinations/tirupati</loc>
     <lastmod>2026-11-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>

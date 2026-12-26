@@ -537,6 +537,16 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (booking?.bookingChannel === "Website" && booking.paymentStatus === "pending" &&
+        !Number(booking.amountPaid) && booking.tripTime) {
+      const day = String(booking.requestedStartDate || booking.startDate).slice(0, 10);
+      const pickup = Date.parse(day + "T" + booking.tripTime + ":00+05:30");
+      if (pickup <= Date.now()) {
+        setPaymentError("Pickup time has passed. Select a later time in Fleets before paying.");
+        return;
+      }
+    }
+
     if (!payableNow || payableNow <= 0) {
       setPaymentError("Invalid fare amount. Please try again.");
       return;

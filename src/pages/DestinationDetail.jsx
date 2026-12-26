@@ -33,7 +33,7 @@ function DestinationGuide({ destination }) {
     title: `${destination.name}, ${destination.state} - Multi-Stop Travel Guide & Booking | Zenera Trips`,
     description: destination.overview || destination.description,
     robots: "index, follow",
-    canonical: `https://zenera-trips.web.app/destinations/${destination.id}`,
+    canonical: `https://zeneraindia.com/destinations/${destination.id}`,
   });
 
   // State: Added Stops for this trip

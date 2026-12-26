@@ -13,6 +13,7 @@ import ContactFAQ from "../components/contact/ContactFAQ.jsx";
  */
 export default function ContactUs() {
   usePageSEO({
+    canonical: "https://zeneraindia.com/contact",
     title: "Contact Us — We're Here to Help | Zenera Trips",
     description:
       "Get in touch with Zenera Trips for booking assistance, trip queries, fleet enquiries, or customer support.",

@@ -123,7 +123,7 @@ export default function CityTripNavigation() {
         "@type": "ListItem",
         "position": idx + 1,
         "name": `${trip.origin} to ${trip.destination}`,
-        "url": `https://zenera-trips.web.app${trip.url}`,
+        "url": `https://zeneraindia.com${trip.url}`,
       })),
     };
   }, [currentCity, trips]);

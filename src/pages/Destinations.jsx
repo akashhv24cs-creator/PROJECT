@@ -30,7 +30,7 @@ export default function DestinationsPage() {
     description:
       "Discover iconic places across South India. Browse our interactive horizontal destination film strip and plan your next chauffeur-driven road trip.",
     robots: "index, follow",
-    canonical: "https://zenera-trips.web.app/destinations",
+    canonical: "https://zeneraindia.com/destinations",
   });
 
   const navigate = useNavigate();

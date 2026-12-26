@@ -1,3 +1,4 @@
+import { indiaToday } from "../../../functions/webSchedule.mjs";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -29,10 +30,7 @@ export default function CustomDatePicker({
     return `${year}-${pad(month + 1)}-${pad(day)}`;
   };
 
-  const todayStr = (() => {
-    const now = new Date();
-    return formatDateToString(now.getFullYear(), now.getMonth(), now.getDate());
-  })();
+  const todayStr = indiaToday();
 
   // Parse YYYY-MM-DD or date object
   const parseDate = (dStr) => {

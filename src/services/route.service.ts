@@ -1,3 +1,4 @@
+import { geocodePlace } from "./places.service.js";
 /**
  * ZENERA TRIPS — Authoritative Route Distance & Itinerary Calculation Engine
  *
@@ -306,7 +307,6 @@ export async function calculatePointToPointRoadDistanceLive(
 
   if (!coords1) {
     try {
-      const { geocodePlace } = await import("./places.service.js");
       const geo = await geocodePlace(name1);
       if (geo?.lat && geo?.lng) {
         coords1 = { lat: geo.lat, lng: geo.lng };
@@ -316,7 +316,6 @@ export async function calculatePointToPointRoadDistanceLive(
 
   if (!coords2) {
     try {
-      const { geocodePlace } = await import("./places.service.js");
       const geo = await geocodePlace(name2);
       if (geo?.lat && geo?.lng) {
         coords2 = { lat: geo.lat, lng: geo.lng };

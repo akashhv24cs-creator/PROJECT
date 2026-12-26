@@ -427,7 +427,7 @@ export default function PackageDetail() {
     title: `${packageData.name} | Tour Packages | Zenera Trips`,
     description: packageData.overview || packageData.tagline,
     robots: "index, follow",
-    canonical: `https://zenera-trips.web.app/packages/${packageData.id}`,
+    canonical: `https://zeneraindia.com/packages/${packageData.id}`,
   });
 
   // State Management

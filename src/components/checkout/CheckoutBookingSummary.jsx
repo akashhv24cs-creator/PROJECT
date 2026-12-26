@@ -1,8 +1,17 @@
 import { useState, useMemo } from "react";
 import CheckoutPriceBreakdown from "./CheckoutPriceBreakdown";
-import { formatDate, formatPickupTime } from "../bookings/bookingUtils";
+import { parseDate, formatPickupTime } from "../bookings/bookingUtils";
 import { calculateAuthoritativeFare } from "../../services/fleet.service";
 import { calculateFareWithGST, validateFareDetails } from "../../utils/fareCalculation";
+
+const tripDate = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", year: "numeric",
+});
+
+function formatDate(value) {
+  const date = parseDate(value);
+  return date ? tripDate.format(date) : "Flexible Date";
+}
 
 export default function CheckoutBookingSummary({ booking }) {
   const [mobileExpanded, setMobileExpanded] = useState(false);
@@ -13,6 +22,9 @@ export default function CheckoutBookingSummary({ booking }) {
   const startLoc = booking.pickupLocation || booking.startLocation || booking.origin || booking.pickup || "Pickup Location";
   const destinations = booking.majorDestinations || (booking.destination ? [booking.destination] : []);
   const destLoc = destinations[0] || booking.destination || "Destination";
+
+  const stops = booking.detailedDestinations?.length ? booking.detailedDestinations : booking.secondaryStops;
+  const stopCount = Array.isArray(stops) ? stops.filter(Boolean).length : 0;
 
   const advancePercent =
     typeof booking.advancePercent === "number" && booking.advancePercent > 0
@@ -246,9 +258,10 @@ export default function CheckoutBookingSummary({ booking }) {
           </div>
 
           <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono">
-            <span>{formatPickupTime(booking)}</span>
-            <span className="text-[10px] text-slate-400 uppercase font-sans">Non-Stop Express</span>
-            <span>Est. Arrival</span>
+            <span>Pickup {formatPickupTime(booking)} IST</span>
+            <span className="text-[10px] text-slate-400 uppercase font-sans">
+              {stopCount > 0 ? `${stopCount} extra stop${stopCount === 1 ? "" : "s"}` : "Trip itinerary"}
+            </span>
           </div>
         </div>
       </div>

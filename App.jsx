@@ -1,8 +1,5 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
-import BookPage from "./src/pages/Book.jsx";
-import BookingsPage from "./src/pages/Bookings.jsx";
-import CheckoutPage from "./src/pages/Checkout.jsx";
 import TripEntryPage from "./src/pages/TripEntryPage.jsx";
 import LandingTransitionWrapper from "./src/pages/LandingTransitionWrapper.jsx";
 import HomePage from "./src/pages/HomePage.jsx";
@@ -25,6 +22,9 @@ import { ZenAIProvider } from "./src/context/ZenAIContext";
 import ZenAIChatWidget from "./src/components/chat/ZenAIChatWidget";
 
 // Route-level code splitting for secondary pages (Phase 5 Performance)
+const BookPage = lazy(() => import("./src/pages/Book.jsx"));
+const BookingsPage = lazy(() => import("./src/pages/Bookings.jsx"));
+const CheckoutPage = lazy(() => import("./src/pages/Checkout.jsx"));
 const BookingDetailPage = lazy(() => import("./src/pages/BookingDetail.jsx"));
 const DestinationsPage = lazy(() => import("./src/pages/Destinations.jsx"));
 const DestinationDetailPage = lazy(() => import("./src/pages/DestinationDetail.jsx"));

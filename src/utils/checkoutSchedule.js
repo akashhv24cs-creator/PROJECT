@@ -10,6 +10,9 @@ export function checkoutScheduleMismatch(booking, selection) {
   const selectedStart = day(selection?.requestedStartDate || selection?.startDate);
   const selectedEnd = day(selection?.requestedEndDate || selection?.endDate);
   if ((selectedStart && selectedStart !== start) || (selectedEnd && selectedEnd !== end)) return true;
+  const selectedTime = selection?.tripTime || selection?.time;
+  const savedTime = booking.tripTime || booking.time;
+  if (selectedTime && savedTime && selectedTime !== savedTime) return true;
   if (!start || !end) return false;
   const days = (Date.parse(end) - Date.parse(start)) / 86400000 + 1;
   return days < 1 || (booking.tripDays != null && Number(booking.tripDays) !== days);

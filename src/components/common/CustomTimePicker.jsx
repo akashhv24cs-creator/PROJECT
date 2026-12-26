@@ -292,11 +292,32 @@ export default function CustomTimePicker({
     };
   }, [isOpen, isMobile]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const trigger = triggerRef.current;
+    const frame = requestAnimationFrame(() => {
+      popupRef.current?.querySelector("button")?.focus({ preventScroll: true });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [isOpen, isMobile]);
+
   // Close on Escape or outside click (desktop)
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e) => {
       if (e.key === "Escape") handleCancel();
+      if (e.key !== "Tab" || !popupRef.current) return;
+      const buttons = popupRef.current.querySelectorAll("button:not([disabled])");
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      const active = document.activeElement;
+      if (!popupRef.current.contains(active) || active === (e.shiftKey ? first : last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      }
     };
     const handleMouseDown = (e) => {
       if (isMobile) return;
@@ -428,6 +449,7 @@ export default function CustomTimePicker({
 
                   {/* Bottom Sheet */}
                   <motion.div
+                    ref={popupRef}
                     role="dialog"
                     aria-modal="true"
                     aria-label="Select Start Time"

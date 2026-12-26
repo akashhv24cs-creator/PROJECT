@@ -16,6 +16,7 @@ import ClosingSection from "../components/about/ClosingSection.jsx";
  */
 export default function AboutUs() {
   usePageSEO({
+    canonical: "https://zeneraindia.com/about",
     title: "About Us — Every Journey Deserves a Better Beginning | Zenera Trips",
     description:
       "Learn about Zenera Trips — a travel and mobility platform making road travel simpler, smarter, and more comfortable with transparent pricing and curated fleets.",

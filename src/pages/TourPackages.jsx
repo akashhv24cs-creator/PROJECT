@@ -11,6 +11,7 @@ export default function TourPackages() {
   const [subscribed, setSubscribed] = useState(false);
 
   usePageSEO({
+    canonical: "https://zeneraindia.com/packages",
     title: "Tour Packages — Coming Soon | Zenera Trips",
     description: "Curated holiday tour packages are coming soon to Zenera Trips. Book our outstation cabs and tempo travellers today.",
     robots: "index, follow",

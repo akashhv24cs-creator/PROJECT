@@ -1,3 +1,4 @@
+import { indiaToday } from "../../functions/webSchedule.mjs";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -26,14 +27,6 @@ import Navbar from "../../Navbar.jsx";
 import NatureAtmosphere from "../components/common/NatureAtmosphere.jsx";
 import { LINKS } from "../../index.js";
 
-// Helper: Format Date to YYYY-MM-DD
-function formatDate(d) {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 export default function TripEntryPage() {
   const navigate = useNavigate();
 
@@ -42,7 +35,7 @@ export default function TripEntryPage() {
     description:
       "Plan your trip, choose your vehicle, and travel to your favorite places with Zenera Trips.",
     robots: "index, follow",
-    canonical: "https://zenera-trips.web.app/",
+    canonical: "https://zeneraindia.com/",
   });
 
   // Authoritative Fleet System
@@ -52,13 +45,8 @@ export default function TripEntryPage() {
     return (fleets || []).filter((f) => f.available !== false);
   }, [fleets]);
 
-  // Date constants
-  const todayStr = useMemo(() => formatDate(new Date()), []);
-  const tomorrowStr = useMemo(() => {
-    const t = new Date();
-    t.setDate(t.getDate() + 1);
-    return formatDate(t);
-  }, []);
+  const todayStr = indiaToday();
+  const tomorrowStr = indiaToday(Date.now() + 86400000);
 
   // Form State
   const [startingLocation, setStartingLocation] = useState("");
